@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="bg_dark">#080C16</color>
+    <color name="surface_dark">#111829</color>
+    <color name="cyan_neon">#00F0FF</color>
+    <color name="magenta_neon">#FF00E5</color>
+    <color name="text_primary">#E8F4FA</color>
+    <color name="text_secondary">#8FA3BF</color>
+</resources>

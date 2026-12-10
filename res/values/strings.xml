@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">SpecLab</string>
+    <string name="widget_name">SpecLab Live Monitor</string>
+    <string name="sc_bench_short">Benchmarks</string>
+    <string name="sc_display_short">Display Test</string>
+    <string name="sc_buyer_short">Buyer Mode</string>
+</resources>

@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="sc_bench"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/sc_bench_short">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.speclab.app"
+            android:targetClass="com.speclab.app.MainActivity">
+            <extra android:name="open_tab" android:value="1" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:shortcutId="sc_display"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/sc_display_short">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.speclab.app"
+            android:targetClass="com.speclab.app.DisplayTestActivity">
+            <extra android:name="mode" android:value="pixels" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:shortcutId="sc_buyer"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/sc_buyer_short">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.speclab.app"
+            android:targetClass="com.speclab.app.MainActivity">
+            <extra android:name="open_tab" android:value="2" />
+        </intent>
+    </shortcut>
+</shortcuts>

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">SpecLab</string>
+    <string name="widget_name">SpecLab लाइव मॉनिटर</string>
+    <string name="sc_bench_short">बेंचमार्क</string>
+    <string name="sc_display_short">डिस्प्ले टेस्ट</string>
+    <string name="sc_buyer_short">बायर मोड</string>
+</resources>
