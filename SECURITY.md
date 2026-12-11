@@ -2,17 +2,24 @@
 
 ## Supported Versions
 
-Use this section to tell people about which versions of your project are
-currently being supported with security updates.
-
-| Version | Supported          |
+| Version | Supported |
 | ------- | ------------------ |
-|1.0.0.0  | :white_check_mark: |
+| 1.0.0.0 | :white_check_mark: |
+| < 1.0.0.0 | :x: |
 
 ## Reporting a Vulnerability
 
-Use this section to tell people how to report a vulnerability.
+If you find a security bug in SpecLab, please do not open a public issue.
 
-Tell them where to go, how often they can expect to get an update on a
-reported vulnerability, what to expect if the vulnerability is accepted or
-declined, etc.
+Instead, report it privately using GitHub's **Security** tab (**Report a vulnerability**) on this repository. Include:
+- Steps to reproduce the issue
+- Your Android version and device model
+- Any relevant logs or screenshots
+
+I'll review reports as soon as I can, usually within a few days, and let you know whether a fix is planned.
+
+## APK Verification
+
+Official releases are published only on this repository's Releases page and signed with:
+- **Package:** `com.speclab.app`
+- **SHA-256:** `4fbc65a5ad1892e63584f4161edfcc918c0a0a820a10cfb92cec413138d10f21`
