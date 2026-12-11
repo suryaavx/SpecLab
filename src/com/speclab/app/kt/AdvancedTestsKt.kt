@@ -214,13 +214,17 @@ object AdvancedTestsKt {
             val pingGg = tcpPing("8.8.8.8", 443)
             val wm = activity.applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
             for (s in 1..10) {
-                val rssi = try { wm?.connectionInfo?.rssi ?: -100 } catch (_: Exception) { -100 }
-                val sigPct = ((rssi + 100) * 2).coerceIn(0, 100).toFloat()
-                val msg = "Ping 1.1.1.1: ${pingCf}ms  |  8.8.8.8: ${pingGg}ms\nWi-Fi RSSI: $rssi dBm (${sigPct.toInt()}%) — Sample $s/10"
+                @Suppress("DEPRECATION") val ci = try { wm?.connectionInfo } catch (_: Exception) { null }
+                val connected = wm != null && wm.isWifiEnabled && ci != null && ci.rssi > -120 && ci.frequency > 2000
+                val rssi = if (connected && ci != null) ci.rssi else -100
+                val sigPct = if (connected) ((rssi + 100) * 2).coerceIn(0, 100).toFloat() else 0f
+                val wifiLine = if (connected) "Wi-Fi RSSI: $rssi dBm (${sigPct.toInt()}%) — Sample $s/10"
+                    else "Wi-Fi: Not Connected (Mobile Data Ping Only) — Sample $s/10"
+                val msg = "Ping 1.1.1.1: ${pingCf}ms  |  8.8.8.8: ${pingGg}ms\n$wifiLine"
                 handler.post {
                     graph.addPoint(sigPct * 0.6f + 20f, sigPct)
                     out.text = msg
-                    out.setTextColor(UiKit.textPrimary())
+                    out.setTextColor(UiKit.textPrimary(activity))
                 }
                 Thread.sleep(900)
             }

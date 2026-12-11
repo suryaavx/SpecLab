@@ -46,9 +46,12 @@ object PrivacySecurityV4Kt {
         wifiCard.addView(UiKit.cardTitle(activity, "WI-FI NETWORK SAFETY CHECK", accent))
         val wm = activity.applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
         val secInfo = try {
+            @Suppress("DEPRECATION") val ci = try { wm?.connectionInfo } catch (_: Throwable) { null }
+            val connected = wm != null && wm.isWifiEnabled && ci != null && ci.rssi > -120 && ci.frequency > 2000
             if (wm == null || !wm.isWifiEnabled) Pair("Wi-Fi Disabled", UiKit.textSecondary(activity))
+            else if (!connected) Pair("Wi-Fi On (Not Connected)", UiKit.textSecondary(activity))
             else if (Build.VERSION.SDK_INT >= 31) {
-                when (wm.connectionInfo.currentSecurityType) {
+                when (ci!!.currentSecurityType) {
                     WifiInfo.SECURITY_TYPE_OPEN -> Pair("OPEN (Unencrypted — Risk!)", UiKit.red())
                     WifiInfo.SECURITY_TYPE_WEP -> Pair("WEP (Weak/Broken Encryption)", UiKit.red())
                     WifiInfo.SECURITY_TYPE_PSK -> Pair("WPA2-PSK (Secure)", UiKit.green())

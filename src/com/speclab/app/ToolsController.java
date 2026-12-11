@@ -9,19 +9,38 @@ import android.graphics.Typeface;
 import android.net.Uri;
 import android.os.Build;
 import android.provider.Settings;
+import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
-import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import com.speclab.app.kt.AudioLabKt;
+import com.speclab.app.kt.CameraFpsLabKt;
+import com.speclab.app.kt.CryptoVaultLabKt;
+import com.speclab.app.kt.DevRadioLabKt;
 import com.speclab.app.kt.DeveloperExtrasKt;
-import com.speclab.app.kt.PerformanceV4Kt;
-import com.speclab.app.kt.PrivacySecurityV4Kt;
-import com.speclab.app.kt.SmartToolsKt;
+import com.speclab.app.kt.FieldToolsKt;
+import com.speclab.app.kt.GpsNavLabKt;
+import com.speclab.app.kt.MediaCodecLabKt;
+import com.speclab.app.kt.MotionLabKt;
+import com.speclab.app.kt.NetProLabKt;
 import com.speclab.app.kt.NfcToolsKt;
+import com.speclab.app.kt.OfflineLabKt;
+import com.speclab.app.kt.OnboardingLangKt;
+import com.speclab.app.kt.PerformanceV4Kt;
+import com.speclab.app.kt.PowerUserKt;
+import com.speclab.app.kt.PrivacySecurityV4Kt;
+import com.speclab.app.kt.ProSystemKt;
+import com.speclab.app.kt.QrLightLabKt;
+import com.speclab.app.kt.RfSignalLabKt;
+import com.speclab.app.kt.RootLabKt;
+import com.speclab.app.kt.SmartToolsKt;
 import com.speclab.app.kt.SpeedTestKt;
+import com.speclab.app.kt.StorageLabKt;
+import com.speclab.app.kt.ThermalStressLabKt;
+import com.speclab.app.kt.UsbOtgLabKt;
 import com.speclab.app.kt.UtilitiesV4Kt;
 
 import org.json.JSONArray;
@@ -31,77 +50,211 @@ import java.io.File;
 
 public class ToolsController {
     private final Activity activity;
-    private int subTab = 0; // 0=Smart, 1=Performance, 2=Privacy, 3=Utilities, 4=Dev
-    private final String[] subLabels = {"Smart", "Speed Test", "NFC Tools", "Performance", "Privacy", "Utilities", "Dev & Export"};
+    private int activePack = -1; // -1 = Visual 2-Column Tool Hub Grid
+
+    private final String[] packTitles = {
+        "Speed Test", "NFC Tools", "RF & Signal", "Motion Lab",
+        "Display & Cam", "Net & WoL", "Media & DRM", "USB & Gamepad",
+        "Storage & Hash", "Dev & RF Kit", "Thermal Stress", "GPS Speed & Pin",
+        "Crypto & Vault", "QR & Light Lab", "Audio Lab", "Root Lab",
+        "Pro System", "Offline DB", "Field Tools", "Power Tools",
+        "Smart & Buyer", "Performance", "Privacy Audit", "Utilities & Dev"
+    };
+
+    private final String[] packSubs = {
+        "Mbps, Ping, Jitter & ISP", "Read, Write, Clone & Lock", "Wi-Fi, 5G Tower, LAN, GNSS", "Seismometer, G-Force, Baro",
+        "Live FPS, Lenses & Color", "Wake-on-LAN, SSL & CIDR", "Widevine L1, Codecs & BT", "OTG Bus, Sticks & Charger",
+        "UFS Speed, Hash & Mounts", "Hidden Menus, Logcat & RF", "CPU Throttle & Thermal Map", "Speedometer, 0-100 & Pin",
+        "StrongBox, AES-GCM & Certs", "Offline QR, Lux & Morse", "dB Meter, Eject & Tone Gen", "SU, Bootloader & Shell",
+        "Private DNS, ADB & /proc", "SoC DB, ARFCN & Hash", "Metal, Level, Loupe & QR", "APK Extractor & USB-OTG",
+        "Health Score & Buyer Mode", "Game FPS, Cache & Pin", "Security Patch & Perms", "Ruler, SOS, Export & Logs"
+    };
 
     public ToolsController(Activity activity) {
         this.activity = activity;
+    }
+
+    public void stopLiveLabs() {
+        AudioLabKt.stopAll();
+        RfSignalLabKt.stopAll();
+        FieldToolsKt.stopAll();
+        MotionLabKt.stopAll();
+        CameraFpsLabKt.stopAll();
+        UsbOtgLabKt.stopAll();
+        ThermalStressLabKt.stopAll();
+        GpsNavLabKt.stopAll();
+        QrLightLabKt.stopAll();
+    }
+
+    private Runnable lastRender = null;
+
+    public boolean handleBackPress() {
+        if (activePack >= 0) {
+            activePack = -1;
+            if (lastRender != null) lastRender.run();
+            return true;
+        }
+        return false;
     }
 
     public View buildView() {
         LinearLayout root = new LinearLayout(activity);
         root.setOrientation(LinearLayout.VERTICAL);
 
-        HorizontalScrollView hsv = new HorizontalScrollView(activity);
-        hsv.setHorizontalScrollBarEnabled(false);
-        LinearLayout strip = new LinearLayout(activity);
-        strip.setOrientation(LinearLayout.HORIZONTAL);
-        strip.setPadding(0, 0, 0, UiKit.dp(activity, 12));
-        hsv.addView(strip);
-
-        LinearLayout body = new LinearLayout(activity);
-        body.setOrientation(LinearLayout.VERTICAL);
-
         Runnable render = new Runnable() {
             @Override
             public void run() {
-                strip.removeAllViews();
-                int accent = UiKit.accentPrimary(activity);
-                for (int i = 0; i < subLabels.length; i++) {
-                    final int idx = i;
-                    TextView chip = new TextView(activity);
-                    chip.setText(subLabels[i]);
-                    boolean sel = (i == subTab);
-                    chip.setTextColor(sel ? (UiKit.isLight(activity) ? Color.WHITE : Color.parseColor("#080C16")) : UiKit.textSecondary(activity));
-                    chip.setTypeface(Typeface.DEFAULT_BOLD);
-                    chip.setTextSize(12f);
-                    chip.setPadding(UiKit.dp(activity, 14), UiKit.dp(activity, 7), UiKit.dp(activity, 14), UiKit.dp(activity, 7));
-                    chip.setBackground(UiKit.roundedRect(sel ? accent : UiKit.cardColor(activity),
-                            sel ? accent : UiKit.borderColor(activity), 20, 1, activity));
-                    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-                    lp.rightMargin = UiKit.dp(activity, 8);
-                    chip.setLayoutParams(lp);
-                    chip.setOnClickListener(v -> {
-                        subTab = idx;
+                stopLiveLabs();
+                root.removeAllViews();
+
+                if (activePack < 0) {
+                    buildHubGrid(root, this);
+                    OnboardingLangKt.animateContentEntrance(root);
+                } else {
+                    LinearLayout hdr = new LinearLayout(activity);
+                    hdr.setOrientation(LinearLayout.HORIZONTAL);
+                    hdr.setGravity(Gravity.CENTER_VERTICAL);
+                    LinearLayout.LayoutParams hlp = new LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                    hlp.bottomMargin = UiKit.dp(activity, 12);
+                    hdr.setLayoutParams(hlp);
+
+                    TextView backBtn = new TextView(activity);
+                    backBtn.setText(OnboardingLangKt.allToolsBackLabel(activity));
+                    backBtn.setTextSize(12f);
+                    backBtn.setTypeface(Typeface.DEFAULT_BOLD);
+                    int acc = UiKit.accentPrimary(activity);
+                    backBtn.setTextColor(UiKit.isLight(activity) ? Color.WHITE : Color.parseColor("#080C16"));
+                    backBtn.setPadding(UiKit.dp(activity, 14), UiKit.dp(activity, 8), UiKit.dp(activity, 14), UiKit.dp(activity, 8));
+                    backBtn.setBackground(UiKit.roundedRect(acc, acc, 18, 1, activity));
+                    backBtn.setOnClickListener(v -> {
+                        activePack = -1;
                         run();
                     });
-                    strip.addView(chip);
-                }
+                    hdr.addView(backBtn);
 
-                body.removeAllViews();
-                if (subTab == 0) {
-                    SmartToolsKt.appendSmartTools(activity, body);
-                } else if (subTab == 1) {
-                    body.addView(SpeedTestKt.buildSpeedTestView(activity));
-                } else if (subTab == 2) {
-                    body.addView(NfcToolsKt.buildNfcToolsView(activity));
-                } else if (subTab == 3) {
-                    body.addView(PerformanceV4Kt.buildPerformanceView(activity));
-                } else if (subTab == 4) {
-                    body.addView(PrivacySecurityV4Kt.buildPrivacyView(activity));
-                } else if (subTab == 5) {
-                    body.addView(UtilitiesV4Kt.buildUtilitiesView(activity));
-                } else {
-                    appendOverlayExportAndDev(body);
+                    TextView title = new TextView(activity);
+                    title.setText(packTitles[activePack]);
+                    title.setTextSize(16f);
+                    title.setTypeface(Typeface.DEFAULT_BOLD);
+                    title.setTextColor(UiKit.textPrimary(activity));
+                    title.setPadding(UiKit.dp(activity, 12), 0, 0, 0);
+                    hdr.addView(title);
+
+                    root.addView(hdr);
+
+                    switch (activePack) {
+                        case 0: root.addView(SpeedTestKt.buildSpeedTestView(activity)); break;
+                        case 1: root.addView(NfcToolsKt.buildNfcToolsView(activity)); break;
+                        case 2: root.addView(RfSignalLabKt.buildRfSignalView(activity)); break;
+                        case 3: root.addView(MotionLabKt.buildMotionLabView(activity)); break;
+                        case 4: root.addView(CameraFpsLabKt.buildCameraFpsView(activity)); break;
+                        case 5: root.addView(NetProLabKt.buildNetProView(activity)); break;
+                        case 6: root.addView(MediaCodecLabKt.buildMediaCodecView(activity)); break;
+                        case 7: root.addView(UsbOtgLabKt.buildUsbOtgView(activity)); break;
+                        case 8: root.addView(StorageLabKt.buildStorageLabView(activity)); break;
+                        case 9: root.addView(DevRadioLabKt.buildDevRadioView(activity)); break;
+                        case 10: root.addView(ThermalStressLabKt.buildThermalStressView(activity)); break;
+                        case 11: root.addView(GpsNavLabKt.buildGpsNavView(activity)); break;
+                        case 12: root.addView(CryptoVaultLabKt.buildCryptoVaultView(activity)); break;
+                        case 13: root.addView(QrLightLabKt.buildQrLightView(activity)); break;
+                        case 14: root.addView(AudioLabKt.buildAudioLabView(activity)); break;
+                        case 15: root.addView(RootLabKt.buildRootLabView(activity)); break;
+                        case 16: root.addView(ProSystemKt.buildProSystemView(activity)); break;
+                        case 17: root.addView(OfflineLabKt.buildOfflineLabView(activity)); break;
+                        case 18: root.addView(FieldToolsKt.buildFieldToolsView(activity)); break;
+                        case 19: root.addView(PowerUserKt.buildPowerUserView(activity)); break;
+                        case 20: SmartToolsKt.appendSmartTools(activity, root); break;
+                        case 21: root.addView(PerformanceV4Kt.buildPerformanceView(activity)); break;
+                        case 22: root.addView(PrivacySecurityV4Kt.buildPrivacyView(activity)); break;
+                        default:
+                            root.addView(UtilitiesV4Kt.buildUtilitiesView(activity));
+                            appendOverlayExportAndDev(root);
+                            break;
+                    }
+                    if (root.getChildCount() > 1 && root.getChildAt(1) instanceof ViewGroup) {
+                        OnboardingLangKt.animateContentEntrance((ViewGroup) root.getChildAt(1));
+                    }
                 }
             }
         };
 
-        root.addView(hsv);
-        root.addView(body);
+        lastRender = render;
         render.run();
         return root;
+    }
+
+    private void buildHubGrid(LinearLayout root, Runnable render) {
+        int[] palette = {
+            UiKit.accentPrimary(activity),
+            UiKit.accentSecondary(activity),
+            UiKit.green(),
+            UiKit.amber()
+        };
+
+        TextView hubHdr = new TextView(activity);
+        hubHdr.setText("SPECLAB TOOLKIT  •  24 MODULES");
+        hubHdr.setTextSize(11f);
+        hubHdr.setTypeface(Typeface.DEFAULT_BOLD);
+        hubHdr.setLetterSpacing(0.08f);
+        hubHdr.setTextColor(UiKit.textSecondary(activity));
+        hubHdr.setPadding(UiKit.dp(activity, 4), 0, 0, UiKit.dp(activity, 10));
+        root.addView(hubHdr);
+
+        int gap = UiKit.dp(activity, 10);
+        for (int i = 0; i < packTitles.length; i += 2) {
+            LinearLayout row = new LinearLayout(activity);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            rlp.bottomMargin = gap;
+            row.setLayoutParams(rlp);
+
+            for (int c = 0; c < 2; c++) {
+                int idx = i + c;
+                if (idx >= packTitles.length) break;
+                int col = palette[idx % palette.length];
+
+                LinearLayout tile = new LinearLayout(activity);
+                tile.setOrientation(LinearLayout.VERTICAL);
+                int pad = UiKit.dp(activity, 14);
+                tile.setPadding(pad, pad, pad, pad);
+                tile.setBackground(UiKit.roundedRect(UiKit.cardColor(activity), UiKit.borderColor(activity), 16, 1, activity));
+                LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f);
+                if (c == 0) tlp.rightMargin = gap / 2;
+                else tlp.leftMargin = gap / 2;
+                tile.setLayoutParams(tlp);
+
+                View bar = new View(activity);
+                bar.setBackground(UiKit.roundedRect(col, col, 4, 0, activity));
+                LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(UiKit.dp(activity, 26), UiKit.dp(activity, 4));
+                blp.bottomMargin = UiKit.dp(activity, 10);
+                bar.setLayoutParams(blp);
+                tile.addView(bar);
+
+                TextView tTitle = new TextView(activity);
+                tTitle.setText(packTitles[idx]);
+                tTitle.setTextSize(14f);
+                tTitle.setTypeface(Typeface.DEFAULT_BOLD);
+                tTitle.setTextColor(UiKit.textPrimary(activity));
+                tile.addView(tTitle);
+
+                TextView tSub = new TextView(activity);
+                tSub.setText(packSubs[idx]);
+                tSub.setTextSize(11f);
+                tSub.setTextColor(UiKit.textSecondary(activity));
+                tSub.setPadding(0, UiKit.dp(activity, 4), 0, 0);
+                tile.addView(tSub);
+
+                final int targetIdx = idx;
+                tile.setOnClickListener(v -> {
+                    activePack = targetIdx;
+                    render.run();
+                });
+                row.addView(tile);
+            }
+            root.addView(row);
+        }
     }
 
     private void appendOverlayExportAndDev(LinearLayout target) {

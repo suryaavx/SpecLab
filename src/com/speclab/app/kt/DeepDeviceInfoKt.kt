@@ -98,7 +98,7 @@ object DeepDeviceInfoKt {
         return root
     }
 
-    private fun collectSilicon(ctx: Context): LinkedHashMap<String, String> {
+    private fun collectSilicon(@Suppress("UNUSED_PARAMETER") ctx: Context): LinkedHashMap<String, String> {
         val m = LinkedHashMap<String, String>()
         if (Build.VERSION.SDK_INT >= 31) {
             m["SoC Manufacturer"] = Build.SOC_MANUFACTURER.ifEmpty { "Unknown" }
@@ -247,7 +247,7 @@ object DeepDeviceInfoKt {
                 if (modes.isNotEmpty()) m["Supported Modes"] = modes
             }
             if (Build.VERSION.SDK_INT >= 24) {
-                val hdr = disp.hdrCapabilities?.supportedHdrTypes?.map {
+                @Suppress("DEPRECATION") val hdr = disp.hdrCapabilities?.supportedHdrTypes?.map {
                     when (it) {
                         Display.HdrCapabilities.HDR_TYPE_DOLBY_VISION -> "Dolby Vision"
                         Display.HdrCapabilities.HDR_TYPE_HDR10 -> "HDR10"

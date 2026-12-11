@@ -2,6 +2,13 @@ package com.speclab.app;
 
 import android.Manifest;
 import android.app.Activity;
+import android.app.AlertDialog;
+import android.app.KeyguardManager;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.hardware.fingerprint.FingerprintManager;
+import android.provider.Settings;
+import android.view.Gravity;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
@@ -56,6 +63,7 @@ public class TestsController {
     private final AtomicBoolean drainRunning = new AtomicBoolean(false);
     private final AtomicBoolean micRunning = new AtomicBoolean(false);
     private SensorEventListener activeSensorListener;
+    private CancellationSignal activeBiometricCancel;
 
     public TestsController(Activity activity) {
         this.activity = activity;
@@ -70,6 +78,16 @@ public class TestsController {
             if (sm != null) sm.unregisterListener(activeSensorListener);
             activeSensorListener = null;
         }
+        cancelActiveBiometric();
+    }
+
+    private void cancelActiveBiometric() {
+        try {
+            if (activeBiometricCancel != null && !activeBiometricCancel.isCanceled()) {
+                activeBiometricCancel.cancel();
+            }
+        } catch (Throwable ignored) {}
+        activeBiometricCancel = null;
     }
 
     public View buildView() {
@@ -290,65 +308,352 @@ public class TestsController {
         }
     }
 
+    @SuppressWarnings("deprecation")
     private void checkBiometric(TextView out) {
         try {
+            cancelActiveBiometric();
+
             PackageManager pm = activity.getPackageManager();
-            boolean hasFp = Build.VERSION.SDK_INT >= 23 && pm.hasSystemFeature(PackageManager.FEATURE_FINGERPRINT);
-            boolean hasFace = Build.VERSION.SDK_INT >= 29 && pm.hasSystemFeature(PackageManager.FEATURE_FACE);
-            String _hw = (hasFp ? "Fingerprint" : "") + (hasFp && hasFace ? " + " : "") + (hasFace ? "Face" : "");
-            final String hwList = _hw.isEmpty() ? "None detected" : _hw;
+            boolean hasFpFeat = Build.VERSION.SDK_INT >= 23 && pm.hasSystemFeature(PackageManager.FEATURE_FINGERPRINT);
+            boolean hasFaceFeat = Build.VERSION.SDK_INT >= 29 && pm.hasSystemFeature(PackageManager.FEATURE_FACE);
+            boolean hasIrisFeat = Build.VERSION.SDK_INT >= 29 && pm.hasSystemFeature(PackageManager.FEATURE_IRIS);
 
-            if (Build.VERSION.SDK_INT >= 29) {
-                BiometricManager bm = activity.getSystemService(BiometricManager.class);
-                int res;
-                if (bm == null) {
-                    res = BiometricManager.BIOMETRIC_ERROR_NO_HARDWARE;
-                } else if (Build.VERSION.SDK_INT >= 30) {
-                    res = bm.canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG | BiometricManager.Authenticators.BIOMETRIC_WEAK);
-                } else {
-                    res = bm.canAuthenticate();
-                }
-
-                if (res == BiometricManager.BIOMETRIC_SUCCESS) {
-                    out.setText("Biometric (" + hwList + "): Ready & Enrolled — Touch sensor to verify...");
-                    try {
-                        BiometricPrompt prompt = new BiometricPrompt.Builder(activity)
-                                .setTitle("SpecLab Fingerprint Check")
-                                .setSubtitle("Touch your fingerprint sensor to verify hardware")
-                                .setNegativeButton("Cancel", activity.getMainExecutor(), (d, w) ->
-                                        out.setText("Biometric (" + hwList + "): Hardware Ready (Verification cancelled)"))
-                                .build();
-                        prompt.authenticate(new CancellationSignal(), activity.getMainExecutor(),
-                                new BiometricPrompt.AuthenticationCallback() {
-                                    @Override
-                                    public void onAuthenticationSucceeded(BiometricPrompt.AuthenticationResult result) {
-                                        out.setText("Biometric (" + hwList + "): PASS — Live sensor verified!");
-                                    }
-                                    @Override
-                                    public void onAuthenticationFailed() {
-                                        out.setText("Biometric (" + hwList + "): Sensor active (fingerprint not recognized — try again)");
-                                    }
-                                    @Override
-                                    public void onAuthenticationError(int code, CharSequence err) {
-                                        out.setText("Biometric (" + hwList + "): Ready (" + err + ")");
-                                    }
-                                });
-                    } catch (Throwable promptErr) {
-                        out.setText("Biometric (" + hwList + "): PASS — Hardware ready & enrolled");
+            boolean fpMgrDetected = false;
+            boolean fpMgrEnrolled = false;
+            if (Build.VERSION.SDK_INT >= 23) {
+                try {
+                    FingerprintManager fm = (FingerprintManager) activity.getSystemService(Context.FINGERPRINT_SERVICE);
+                    if (fm != null) {
+                        fpMgrDetected = fm.isHardwareDetected();
+                        fpMgrEnrolled = fm.hasEnrolledFingerprints();
                     }
-                } else if (res == BiometricManager.BIOMETRIC_ERROR_NONE_ENROLLED) {
-                    out.setText("Biometric (" + hwList + "): Hardware present, but no fingerprint enrolled in Settings.");
-                } else if (res == BiometricManager.BIOMETRIC_ERROR_HW_UNAVAILABLE) {
-                    out.setText("Biometric (" + hwList + "): Hardware temporarily unavailable.");
-                } else {
-                    out.setText("Biometric: No biometric hardware detected on this device.");
+                } catch (Throwable ignored) {}
+            }
+
+            boolean hasFp = hasFpFeat || fpMgrDetected;
+            StringBuilder hwSb = new StringBuilder();
+            if (hasFp) hwSb.append("Fingerprint");
+            if (hasFaceFeat) { if (hwSb.length() > 0) hwSb.append(" + "); hwSb.append("Face"); }
+            if (hasIrisFeat) { if (hwSb.length() > 0) hwSb.append(" + "); hwSb.append("Iris"); }
+            final String hwList = hwSb.length() == 0 ? "None detected" : hwSb.toString();
+
+            KeyguardManager km = (KeyguardManager) activity.getSystemService(Context.KEYGUARD_SERVICE);
+            boolean deviceSecure = km != null && (Build.VERSION.SDK_INT >= 23 ? km.isDeviceSecure() : km.isKeyguardSecure());
+
+            int strongRes = -1;
+            int weakRes = -1;
+            int api29Res = -1;
+            String bioClassText;
+            boolean bioReady = false;
+            boolean noneEnrolled = false;
+            int preferredAuth = 0;
+
+            if (Build.VERSION.SDK_INT >= 30) {
+                BiometricManager bm = activity.getSystemService(BiometricManager.class);
+                if (bm != null) {
+                    strongRes = bm.canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG);
+                    weakRes = bm.canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_WEAK);
                 }
+                if (strongRes == BiometricManager.BIOMETRIC_SUCCESS) {
+                    bioReady = true;
+                    preferredAuth = BiometricManager.Authenticators.BIOMETRIC_STRONG;
+                    bioClassText = "Class 3 (Strong — Fingerprint)";
+                } else if (weakRes == BiometricManager.BIOMETRIC_SUCCESS) {
+                    bioReady = true;
+                    preferredAuth = BiometricManager.Authenticators.BIOMETRIC_WEAK;
+                    bioClassText = "Class 2 (Weak Biometric)";
+                } else if (strongRes == BiometricManager.BIOMETRIC_ERROR_NONE_ENROLLED || weakRes == BiometricManager.BIOMETRIC_ERROR_NONE_ENROLLED) {
+                    noneEnrolled = true;
+                    bioClassText = "Hardware Ready (None Enrolled)";
+                } else if (strongRes == BiometricManager.BIOMETRIC_ERROR_HW_UNAVAILABLE || weakRes == BiometricManager.BIOMETRIC_ERROR_HW_UNAVAILABLE) {
+                    bioClassText = "Hardware Temporarily Unavailable";
+                } else if (strongRes == BiometricManager.BIOMETRIC_ERROR_SECURITY_UPDATE_REQUIRED || weakRes == BiometricManager.BIOMETRIC_ERROR_SECURITY_UPDATE_REQUIRED) {
+                    bioClassText = "Security Update Required";
+                } else {
+                    bioClassText = hasFp ? "Fingerprint Hardware Detected" : "No Biometric Hardware";
+                }
+            } else if (Build.VERSION.SDK_INT == 29) {
+                BiometricManager bm = activity.getSystemService(BiometricManager.class);
+                api29Res = bm != null ? bm.canAuthenticate() : BiometricManager.BIOMETRIC_ERROR_NO_HARDWARE;
+                bioReady = (api29Res == BiometricManager.BIOMETRIC_SUCCESS);
+                noneEnrolled = (api29Res == BiometricManager.BIOMETRIC_ERROR_NONE_ENROLLED);
+                bioClassText = bioReady ? "BiometricManager Ready" : (noneEnrolled ? "Hardware Ready (None Enrolled)" : "Unavailable (" + api29Res + ")");
+            } else if (Build.VERSION.SDK_INT >= 23) {
+                bioReady = fpMgrDetected && fpMgrEnrolled;
+                noneEnrolled = fpMgrDetected && !fpMgrEnrolled;
+                bioClassText = bioReady ? "FingerprintManager Ready" : (noneEnrolled ? "Hardware Ready (None Enrolled)" : (hasFp ? "Sensor Present" : "Not Supported"));
             } else {
-                out.setText("Fingerprint Hardware: " + (hasFp ? "PASS — Sensor Present" : "Not Present"));
+                bioClassText = "Requires Android 6.0+ (API 23)";
+            }
+
+            if (!bioReady && fpMgrDetected && fpMgrEnrolled) {
+                bioReady = true;
+                noneEnrolled = false;
+            }
+
+            final boolean fBioReady = bioReady;
+            final boolean fNoneEnrolled = noneEnrolled;
+            final boolean fFpMgrReady = fpMgrDetected && fpMgrEnrolled;
+            final int fPreferredAuth = preferredAuth;
+            final int[] attempts = {0};
+
+            // Build interactive theme-matched dialog so feedback is always visible
+            LinearLayout dlgRoot = new LinearLayout(activity);
+            dlgRoot.setOrientation(LinearLayout.VERTICAL);
+            int pad = UiKit.dp(activity, 18);
+            dlgRoot.setPadding(pad, pad, pad, pad);
+            GradientDrawable dlgBg = new GradientDrawable();
+            dlgBg.setColor(UiKit.cardColor(activity));
+            dlgBg.setCornerRadius(UiKit.dp(activity, 18));
+            dlgBg.setStroke(UiKit.dp(activity, 1), UiKit.borderColor(activity));
+            dlgRoot.setBackground(dlgBg);
+
+            dlgRoot.addView(UiKit.cardTitle(activity, "FINGERPRINT & BIOMETRIC TEST", UiKit.accentPrimary(activity)));
+
+            // Hardware summary lines
+            LinearLayout infoBox = new LinearLayout(activity);
+            infoBox.setOrientation(LinearLayout.VERTICAL);
+            int infoPad = UiKit.dp(activity, 12);
+            infoBox.setPadding(infoPad, infoPad, infoPad, infoPad);
+            GradientDrawable infoBg = new GradientDrawable();
+            infoBg.setColor(UiKit.tileColor(activity));
+            infoBg.setCornerRadius(UiKit.dp(activity, 12));
+            infoBox.setBackground(infoBg);
+            LinearLayout.LayoutParams infoLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            infoLp.bottomMargin = UiKit.dp(activity, 10);
+            infoBox.setLayoutParams(infoLp);
+
+            infoBox.addView(UiKit.kvRow(activity, "Sensors Detected", hwList));
+            infoBox.addView(UiKit.kvRow(activity, "Biometric Class", bioClassText));
+            infoBox.addView(UiKit.kvRow(activity, "Enrolled Fingerprint", (fBioReady || fpMgrEnrolled) ? "Yes" : (fNoneEnrolled ? "None enrolled" : "No")));
+            infoBox.addView(UiKit.kvRow(activity, "Device Lock", deviceSecure ? "PIN / Pattern / Password Set" : "Not Set"));
+            dlgRoot.addView(infoBox);
+
+            // Live status banner
+            TextView liveStatus = new TextView(activity);
+            liveStatus.setTextSize(13f);
+            liveStatus.setTypeface(Typeface.DEFAULT_BOLD);
+            liveStatus.setGravity(Gravity.CENTER);
+            int stPad = UiKit.dp(activity, 12);
+            liveStatus.setPadding(stPad, stPad, stPad, stPad);
+            LinearLayout.LayoutParams stLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            stLp.bottomMargin = UiKit.dp(activity, 10);
+            liveStatus.setLayoutParams(stLp);
+            dlgRoot.addView(liveStatus);
+
+            final BannerSetter setBanner = (msg, color) -> handler.post(() -> {
+                liveStatus.setText(msg);
+                liveStatus.setTextColor(color);
+                GradientDrawable bg = new GradientDrawable();
+                bg.setColor((color & 0x00FFFFFF) | 0x1A000000);
+                bg.setCornerRadius(UiKit.dp(activity, 12));
+                bg.setStroke(UiKit.dp(activity, 1), color);
+                liveStatus.setBackground(bg);
+                out.setText("Fingerprint: " + msg.replace("\n", " — "));
+                out.setTextColor(color);
+            });
+
+            if (fBioReady) {
+                setBanner.set("Ready — Touch your fingerprint sensor now", UiKit.accentPrimary(activity));
+            } else if (fNoneEnrolled) {
+                setBanner.set("Sensor hardware found, but no fingerprint is enrolled.\nAdd a fingerprint in Settings first.", UiKit.amber());
+            } else if (hasFp) {
+                setBanner.set("Sensor detected, but biometric service is unavailable.", UiKit.amber());
+            } else {
+                setBanner.set("No fingerprint or biometric hardware detected on this device.", UiKit.red());
+            }
+
+            // Helper: Direct FingerprintManager sensor test (works on API 23-34 as direct fallback)
+            final Runnable runDirectFingerprint = () -> {
+                if (Build.VERSION.SDK_INT < 23) {
+                    setBanner.set("Direct Fingerprint API requires Android 6.0+", UiKit.amber());
+                    return;
+                }
+                cancelActiveBiometric();
+                try {
+                    FingerprintManager fm = (FingerprintManager) activity.getSystemService(Context.FINGERPRINT_SERVICE);
+                    if (fm == null || !fm.isHardwareDetected()) {
+                        setBanner.set("FingerprintManager hardware not available.", UiKit.red());
+                        return;
+                    }
+                    if (!fm.hasEnrolledFingerprints()) {
+                        setBanner.set("No fingerprints enrolled. Open Settings to add one.", UiKit.amber());
+                        return;
+                    }
+                    final long startMs = System.currentTimeMillis();
+                    activeBiometricCancel = new CancellationSignal();
+                    setBanner.set("Direct Sensor Active — Place your finger on the sensor...", UiKit.accentPrimary(activity));
+                    fm.authenticate(null, activeBiometricCancel, 0, new FingerprintManager.AuthenticationCallback() {
+                        @Override
+                        public void onAuthenticationSucceeded(FingerprintManager.AuthenticationResult result) {
+                            long ms = System.currentTimeMillis() - startMs;
+                            attempts[0]++;
+                            pulseHaptic();
+                            setBanner.set("PASS — Fingerprint Verified!\nDirect Sensor • Latency: " + ms + " ms • Attempts: " + attempts[0], UiKit.green());
+                            handler.post(() -> Toast.makeText(activity, "Fingerprint PASS (" + ms + " ms)", Toast.LENGTH_SHORT).show());
+                        }
+                        @Override
+                        public void onAuthenticationFailed() {
+                            attempts[0]++;
+                            setBanner.set("Sensor active — Finger not recognized (Attempt #" + attempts[0] + "). Try again.", UiKit.amber());
+                        }
+                        @Override
+                        public void onAuthenticationHelp(int helpCode, CharSequence helpString) {
+                            setBanner.set("Sensor feedback: " + helpString, UiKit.accentPrimary(activity));
+                        }
+                        @Override
+                        public void onAuthenticationError(int errCode, CharSequence errString) {
+                            if (errCode == FingerprintManager.FINGERPRINT_ERROR_CANCELED) {
+                                setBanner.set("Direct sensor scan cancelled.", UiKit.textSecondary(activity));
+                            } else {
+                                setBanner.set("Sensor error (" + errCode + "): " + errString, UiKit.red());
+                            }
+                        }
+                    }, handler);
+                } catch (Throwable err) {
+                    setBanner.set("Direct sensor error: " + err.getMessage(), UiKit.red());
+                }
+            };
+
+            // Helper: Modern BiometricPrompt test (API 28+) with automatic fallback to Direct Sensor
+            final Runnable runBiometricPrompt = () -> {
+                if (Build.VERSION.SDK_INT < 28) {
+                    runDirectFingerprint.run();
+                    return;
+                }
+                cancelActiveBiometric();
+                try {
+                    final long startMs = System.currentTimeMillis();
+                    activeBiometricCancel = new CancellationSignal();
+                    setBanner.set("Biometric Prompt Active — Touch your fingerprint sensor...", UiKit.accentPrimary(activity));
+
+                    BiometricPrompt.Builder builder = new BiometricPrompt.Builder(activity)
+                            .setTitle("SpecLab Fingerprint Test")
+                            .setSubtitle("Touch your fingerprint sensor to verify")
+                            .setDescription("Verifying sensor hardware, responsiveness, and match accuracy")
+                            .setNegativeButton("Cancel", activity.getMainExecutor(), (d, w) ->
+                                    setBanner.set("Verification cancelled. Tap below to test again.", UiKit.amber()));
+
+                    if (Build.VERSION.SDK_INT >= 29) {
+                        builder.setConfirmationRequired(false);
+                    }
+                    if (Build.VERSION.SDK_INT >= 30 && fPreferredAuth != 0) {
+                        builder.setAllowedAuthenticators(fPreferredAuth);
+                    }
+
+                    BiometricPrompt prompt = builder.build();
+                    prompt.authenticate(activeBiometricCancel, activity.getMainExecutor(),
+                            new BiometricPrompt.AuthenticationCallback() {
+                                @Override
+                                public void onAuthenticationSucceeded(BiometricPrompt.AuthenticationResult result) {
+                                    long ms = System.currentTimeMillis() - startMs;
+                                    attempts[0]++;
+                                    pulseHaptic();
+                                    String authType = "Biometric";
+                                    if (Build.VERSION.SDK_INT >= 30) {
+                                        int t = result.getAuthenticationType();
+                                        if (t == BiometricPrompt.AUTHENTICATION_RESULT_TYPE_BIOMETRIC) authType = "Biometric Sensor";
+                                        else if (t == BiometricPrompt.AUTHENTICATION_RESULT_TYPE_DEVICE_CREDENTIAL) authType = "Device Credential";
+                                    }
+                                    setBanner.set("PASS — Fingerprint Verified!\n" + authType + " • Latency: " + ms + " ms • Attempts: " + attempts[0], UiKit.green());
+                                    handler.post(() -> Toast.makeText(activity, "Fingerprint PASS (" + ms + " ms)", Toast.LENGTH_SHORT).show());
+                                }
+                                @Override
+                                public void onAuthenticationFailed() {
+                                    attempts[0]++;
+                                    setBanner.set("Sensor active — Finger not recognized (Attempt #" + attempts[0] + "). Keep trying.", UiKit.amber());
+                                }
+                                @Override
+                                public void onAuthenticationHelp(int helpCode, CharSequence helpString) {
+                                    setBanner.set("Sensor hint: " + helpString, UiKit.accentPrimary(activity));
+                                }
+                                @Override
+                                public void onAuthenticationError(int errorCode, CharSequence errString) {
+                                    if (errorCode == BiometricPrompt.BIOMETRIC_ERROR_USER_CANCELED
+                                            || errorCode == BiometricPrompt.BIOMETRIC_ERROR_CANCELED) {
+                                        setBanner.set("Scan cancelled (" + errString + "). Tap below to retry.", UiKit.amber());
+                                    } else if (errorCode == BiometricPrompt.BIOMETRIC_ERROR_NO_BIOMETRICS) {
+                                        setBanner.set("No fingerprint enrolled. Use Open Settings below.", UiKit.amber());
+                                    } else {
+                                        setBanner.set("Biometric error (" + errorCode + "): " + errString, UiKit.red());
+                                    }
+                                }
+                            });
+                } catch (Throwable promptErr) {
+                    if (fFpMgrReady) {
+                        setBanner.set("System prompt unavailable (" + promptErr.getClass().getSimpleName() + ") — switching to Direct Sensor...", UiKit.amber());
+                        handler.postDelayed(runDirectFingerprint, 200);
+                    } else {
+                        setBanner.set("Biometric prompt failed: " + promptErr.getMessage(), UiKit.red());
+                    }
+                }
+            };
+
+            if (fBioReady) {
+                dlgRoot.addView(UiKit.neonButton(activity, "Scan Fingerprint (System Prompt)", UiKit.accentPrimary(activity), v -> runBiometricPrompt.run()));
+            }
+            if (fFpMgrReady) {
+                dlgRoot.addView(UiKit.neonButton(activity, "Direct Fingerprint Sensor Mode", UiKit.accentSecondary(activity), v -> runDirectFingerprint.run()));
+            }
+            if (fNoneEnrolled || (!fBioReady && hasFp)) {
+                dlgRoot.addView(UiKit.neonButton(activity, "Open Fingerprint / Security Settings", UiKit.amber(), v -> {
+                    try {
+                        if (Build.VERSION.SDK_INT >= 30) {
+                            Intent enroll = new Intent(Settings.ACTION_BIOMETRIC_ENROLL);
+                            enroll.putExtra(Settings.EXTRA_BIOMETRIC_AUTHENTICATORS_ALLOWED,
+                                    BiometricManager.Authenticators.BIOMETRIC_STRONG | BiometricManager.Authenticators.BIOMETRIC_WEAK);
+                            activity.startActivity(enroll);
+                        } else {
+                            activity.startActivity(new Intent(Settings.ACTION_SECURITY_SETTINGS));
+                        }
+                    } catch (Throwable e) {
+                        try {
+                            activity.startActivity(new Intent(Settings.ACTION_SECURITY_SETTINGS));
+                        } catch (Throwable ignored) {}
+                    }
+                }));
+            }
+
+            AlertDialog dialog = new AlertDialog.Builder(activity)
+                    .setView(dlgRoot)
+                    .create();
+
+            dlgRoot.addView(UiKit.neonButton(activity, "Close", UiKit.textSecondary(activity), v -> {
+                cancelActiveBiometric();
+                dialog.dismiss();
+            }));
+
+            dialog.setOnDismissListener(d -> cancelActiveBiometric());
+            if (dialog.getWindow() != null) {
+                dialog.getWindow().setBackgroundDrawableResource(android.R.color.transparent);
+            }
+            dialog.show();
+
+            // Auto-launch scan after dialog gains window focus (prevents HyperOS/MIUI focus race)
+            if (fBioReady) {
+                handler.postDelayed(runBiometricPrompt, 220);
             }
         } catch (Throwable t) {
             out.setText("Biometric check error: " + t.getMessage());
+            Toast.makeText(activity, "Biometric error: " + t.getMessage(), Toast.LENGTH_LONG).show();
         }
+    }
+
+    private interface BannerSetter {
+        void set(String msg, int color);
+    }
+
+    private void pulseHaptic() {
+        try {
+            Vibrator vib = (Vibrator) activity.getSystemService(Context.VIBRATOR_SERVICE);
+            if (vib != null && vib.hasVibrator()) {
+                if (Build.VERSION.SDK_INT >= 26) {
+                    vib.vibrate(VibrationEffect.createOneShot(55, VibrationEffect.DEFAULT_AMPLITUDE));
+                } else {
+                    vib.vibrate(55);
+                }
+            }
+        } catch (Throwable ignored) {}
     }
 
     private void checkAudioOutputs(TextView out) {

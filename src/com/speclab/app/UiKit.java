@@ -33,7 +33,7 @@ public class UiKit {
     public static final String PREFS = "devicelens_prefs";
 
     public static int bgColor(Context ctx) {
-        int theme = prefs(ctx).getInt("theme_mode", 0);
+        int theme = prefs(ctx).getInt("theme_mode", 2);
         if (theme == 1) return Color.parseColor("#000000"); // AMOLED Black
         if (theme == 2) return Color.parseColor("#F4F7FB"); // Clean Light
         if (theme == 3) return Color.parseColor("#0F172A"); // Midnight Slate
@@ -41,7 +41,7 @@ public class UiKit {
     }
 
     public static int cardColor(Context ctx) {
-        int theme = prefs(ctx).getInt("theme_mode", 0);
+        int theme = prefs(ctx).getInt("theme_mode", 2);
         if (theme == 1) return Color.parseColor("#0A0E15");
         if (theme == 2) return Color.parseColor("#FFFFFF");
         if (theme == 3) return Color.parseColor("#1E293B");
@@ -49,7 +49,7 @@ public class UiKit {
     }
 
     public static int tileColor(Context ctx) {
-        int theme = prefs(ctx).getInt("theme_mode", 0);
+        int theme = prefs(ctx).getInt("theme_mode", 2);
         if (theme == 1) return Color.parseColor("#111622");
         if (theme == 2) return Color.parseColor("#EEF2F7");
         if (theme == 3) return Color.parseColor("#273449");
@@ -57,7 +57,7 @@ public class UiKit {
     }
 
     public static int borderColor(Context ctx) {
-        int theme = prefs(ctx).getInt("theme_mode", 0);
+        int theme = prefs(ctx).getInt("theme_mode", 2);
         if (theme == 1) return Color.parseColor("#1C2333");
         if (theme == 2) return Color.parseColor("#D8E1EC");
         if (theme == 3) return Color.parseColor("#334155");
@@ -65,14 +65,14 @@ public class UiKit {
     }
 
     public static int dividerColor(Context ctx) {
-        int theme = prefs(ctx).getInt("theme_mode", 0);
+        int theme = prefs(ctx).getInt("theme_mode", 2);
         if (theme == 2) return Color.parseColor("#E8EEF5");
         if (theme == 3) return Color.parseColor("#2B384E");
         return Color.parseColor("#19243D");
     }
 
     public static boolean isLight(Context ctx) {
-        return prefs(ctx).getInt("theme_mode", 0) == 2;
+        return prefs(ctx).getInt("theme_mode", 2) == 2;
     }
 
     public static boolean isCompact(Context ctx) {
@@ -157,15 +157,15 @@ public class UiKit {
     public static int green() { return Color.parseColor("#00E68A"); }
     public static int amber() { return Color.parseColor("#FFB800"); }
     public static int red() { return Color.parseColor("#FF4778"); }
-    public static int textPrimary() { return Color.parseColor("#F0F6FC"); }
-    public static int textSecondary() { return Color.parseColor("#8B9EC0"); }
+    public static int textPrimary() { return Color.parseColor("#FFFFFF"); }
+    public static int textSecondary() { return Color.parseColor("#9AA9C7"); }
 
     public static int textPrimary(Context ctx) {
-        return isLight(ctx) ? Color.parseColor("#0F172A") : Color.parseColor("#F0F6FC");
+        return isLight(ctx) ? Color.parseColor("#000000") : Color.parseColor("#FFFFFF");
     }
 
     public static int textSecondary(Context ctx) {
-        return isLight(ctx) ? Color.parseColor("#64748B") : Color.parseColor("#8B9EC0");
+        return isLight(ctx) ? Color.parseColor("#475569") : Color.parseColor("#9AA9C7");
     }
 
     public static SharedPreferences prefs(Context ctx) {
@@ -680,20 +680,65 @@ public class UiKit {
             textPaint.setColor(colB);
             canvas.drawText("● " + labelB, w * 0.50f, legendY, textPaint);
 
-            drawSeries(canvas, seriesB, paintB, true, w, padTop, plotH, 0f, 100f);
-            drawSeries(canvas, seriesA, paintA, false, w, padTop, plotH, 20f, 80f);
+            float[] bBounds = autoRange(seriesB, 5f, 0f, 100f);
+            float[] aBounds = autoRange(seriesA, 2.5f, 10f, 110f);
+
+            drawSeries(canvas, seriesB, paintB, colB, true, w, padTop, plotH, bBounds[0], bBounds[1]);
+            drawSeries(canvas, seriesA, paintA, colA, false, w, padTop, plotH, aBounds[0], aBounds[1]);
+
+            // Accurate Y-axis scale ticks (Left = Series A, Right = Series B)
+            Paint tickP = new Paint(Paint.ANTI_ALIAS_FLAG);
+            tickP.setTextSize(dp(gCtx, 9));
+            tickP.setTypeface(Typeface.DEFAULT_BOLD);
+            tickP.setColor(colA);
+            canvas.drawText(String.format(Locale.US, "%.1f", aBounds[1]), dp(gCtx, 2), padTop + dp(gCtx, 10), tickP);
+            canvas.drawText(String.format(Locale.US, "%.1f", aBounds[0]), dp(gCtx, 2), padTop + plotH - dp(gCtx, 2), tickP);
+            tickP.setColor(colB);
+            tickP.setTextAlign(Paint.Align.RIGHT);
+            canvas.drawText(String.format(Locale.US, "%.0f%%", bBounds[1]), w - dp(gCtx, 2), padTop + dp(gCtx, 10), tickP);
+            canvas.drawText(String.format(Locale.US, "%.0f%%", bBounds[0]), w - dp(gCtx, 2), padTop + plotH - dp(gCtx, 2), tickP);
         }
 
-        private void drawSeries(Canvas canvas, List<Float> pts, Paint paint, boolean fill, float w, float padTop, float plotH, float minV, float maxV) {
+        private float[] autoRange(List<Float> pts, float minSpan, float clampLo, float clampHi) {
+            if (pts.isEmpty()) return new float[]{clampLo, clampHi};
+            float lo = Float.MAX_VALUE, hi = -Float.MAX_VALUE;
+            for (float v : pts) {
+                if (v < lo) lo = v;
+                if (v > hi) hi = v;
+            }
+            float span = hi - lo;
+            if (span < minSpan) {
+                float mid = (lo + hi) / 2f;
+                lo = mid - minSpan / 2f;
+                hi = mid + minSpan / 2f;
+            } else {
+                float pad = span * 0.18f;
+                lo -= pad;
+                hi += pad;
+            }
+            lo = Math.max(clampLo, lo);
+            hi = Math.min(clampHi, Math.max(lo + 1f, hi));
+            return new float[]{lo, hi};
+        }
+
+        private void drawSeries(Canvas canvas, List<Float> pts, Paint paint, int dotCol, boolean fill, float w, float padTop, float plotH, float minV, float maxV) {
             if (pts.size() < 2) return;
             Path path = new Path();
+            float prevX = 0f, prevY = 0f;
+            float lastX = 0f, lastY = 0f;
             for (int i = 0; i < pts.size(); i++) {
                 float x = (w * i) / Math.max(1, pts.size() - 1);
-                float norm = (pts.get(i) - minV) / Math.max(1f, (maxV - minV));
+                float norm = (pts.get(i) - minV) / Math.max(0.5f, (maxV - minV));
                 norm = Math.max(0f, Math.min(1f, norm));
                 float y = padTop + plotH * (1f - norm);
-                if (i == 0) path.moveTo(x, y);
-                else path.lineTo(x, y);
+                if (i == 0) {
+                    path.moveTo(x, y);
+                } else {
+                    float midX = (prevX + x) / 2f;
+                    path.cubicTo(midX, prevY, midX, y, x, y);
+                }
+                prevX = x; prevY = y;
+                lastX = x; lastY = y;
             }
             if (fill) {
                 Path area = new Path(path);
@@ -701,11 +746,14 @@ public class UiKit {
                 area.lineTo(0, padTop + plotH);
                 area.close();
                 fillB.setShader(new LinearGradient(0, padTop, 0, padTop + plotH,
-                        Color.argb(68, Color.red(colB), Color.green(colB), Color.blue(colB)),
+                        Color.argb(62, Color.red(colB), Color.green(colB), Color.blue(colB)),
                         Color.argb(0, Color.red(colB), Color.green(colB), Color.blue(colB)), Shader.TileMode.CLAMP));
                 canvas.drawPath(area, fillB);
             }
             canvas.drawPath(path, paint);
+            Paint dotP = new Paint(Paint.ANTI_ALIAS_FLAG);
+            dotP.setColor(dotCol);
+            canvas.drawCircle(lastX - dp(gCtx, 2), lastY, dp(gCtx, 3), dotP);
         }
     }
 

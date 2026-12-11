@@ -159,28 +159,38 @@ public class HardwareCollector {
         for (int i = 0; i < cores; i++) {
             long cur = parseKHzToMHz(readFirstLine("/sys/devices/system/cpu/cpu" + i + "/cpufreq/scaling_cur_freq"));
             long max = parseKHzToMHz(readFirstLine("/sys/devices/system/cpu/cpu" + i + "/cpufreq/cpuinfo_max_freq"));
+            if (max <= 0) {
+                max = parseKHzToMHz(readFirstLine("/sys/devices/system/cpu/cpu" + i + "/cpufreq/scaling_max_freq"));
+            }
             if (cur > 0 && max > 0) {
-                sumPct += (100f * cur / max);
+                sumPct += Math.min(100f, (100f * cur / max));
                 cnt++;
             }
         }
-        return cnt > 0 ? sumPct / cnt : 50f;
+        return cnt > 0 ? (sumPct / cnt) : 0f;
     }
 
     public static float getCpuTempCelsius(Context ctx) {
-        for (int i = 0; i < 15; i++) {
+        float fallbackZone = -1f;
+        for (int i = 0; i < 55; i++) {
             String type = readFirstLine("/sys/class/thermal/thermal_zone" + i + "/type").toLowerCase(Locale.US);
             String temp = readFirstLine("/sys/class/thermal/thermal_zone" + i + "/temp");
-            if (!temp.isEmpty() && (type.contains("cpu") || type.contains("soc") || type.contains("tsens") || i == 0)) {
-                try {
-                    float v = Float.parseFloat(temp);
-                    if (v > 1000f) v /= 1000f;
-                    else if (v > 200f) v /= 10f;
-                    if (v > 10f && v < 120f) return v;
-                } catch (Exception ignored) {}
-            }
+            if (temp.isEmpty()) continue;
+            try {
+                float v = Float.parseFloat(temp);
+                if (v > 1000f) v /= 1000f;
+                else if (v > 200f) v /= 10f;
+                if (v < 15f || v > 115f) continue;
+                if (type.contains("cpu") || type.contains("soc") || type.contains("mtkts_cpu")
+                        || type.contains("ap_ntc") || type.contains("big") || type.contains("tsens")) {
+                    return v;
+                }
+                if (fallbackZone < 0f && !type.contains("batt") && !type.contains("chg")) {
+                    fallbackZone = v;
+                }
+            } catch (Exception ignored) {}
         }
-        // Fallback to battery temperature if thermal_zone is blocked by SELinux
+        if (fallbackZone > 0f) return fallbackZone;
         return getBatteryTempCelsius(ctx);
     }
 

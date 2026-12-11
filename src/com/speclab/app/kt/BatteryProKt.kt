@@ -4,9 +4,16 @@ import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Path
 import android.os.BatteryManager
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
+import android.view.View
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
@@ -18,7 +25,16 @@ import kotlin.math.abs
 object BatteryProKt {
 
     private var peakWatts = 0.0
+    private val wattSamples = ArrayList<Float>()
+    private val tempSamples = ArrayList<Float>()
+    private val curveHandler = Handler(Looper.getMainLooper())
+    private var curveRunnable: Runnable? = null
 
+    @JvmStatic
+    fun stopChargeCurve() {
+        curveRunnable?.let { curveHandler.removeCallbacks(it) }
+        curveRunnable = null
+    }
 
     @JvmStatic
     fun getLivePowerLabel(ctx: Context): String {
@@ -71,6 +87,7 @@ object BatteryProKt {
 
     @JvmStatic
     fun appendBatteryProCards(activity: Activity, container: LinearLayout) {
+        stopChargeCurve()
         val bi = activity.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
         val bm = activity.getSystemService(Context.BATTERY_SERVICE) as? BatteryManager
         val lvl = HardwareCollector.getBatteryLevel(activity)
@@ -82,7 +99,7 @@ object BatteryProKt {
         val curMa = if (abs(curUa) > 10000L) curUa / 1000L else curUa
         val watts = getLiveBatteryWatts(activity).toDouble()
         val cc = bm?.getLongProperty(BatteryManager.BATTERY_PROPERTY_CHARGE_COUNTER) ?: 0L
-        val remMah = if (cc > 0) cc / 1000L else (lvl * 45L) // fallback ~4500mAh nominal
+        val remMah = if (cc > 0) cc / 1000L else (lvl * 45L)
         val estFullMah = if (cc > 0 && lvl > 5) (cc / 1000L) * 100L / lvl else 4500L
 
         val timeEst = if (charging) {
@@ -125,7 +142,66 @@ object BatteryProKt {
         }
         container.addView(pwrCard)
 
-        // 2. Charge Limit Alarm (80% / 85% / 90% / 100% / Off)
+        // 2. Live Charge & Thermal Curve (Watts + Temp °C)
+        val curveCard = UiKit.card(activity, UiKit.accentPrimary(activity))
+        curveCard.addView(UiKit.cardTitle(activity, "LIVE CHARGE & THERMAL CURVE", UiKit.accentPrimary(activity)))
+        val legend = TextView(activity).apply {
+            text = String.format(Locale.US, "● Power: %.2f W   ● Temp: %.1f °C   (Samples: %d)", watts, tempC, wattSamples.size)
+            setTextColor(UiKit.textSecondary(activity))
+            textSize = 11.5f
+            setPadding(0, 0, 0, UiKit.dp(activity, 6))
+        }
+        curveCard.addView(legend)
+        if (wattSamples.isEmpty()) {
+            wattSamples.add(watts.toFloat())
+            tempSamples.add(tempC)
+        }
+        val curveView = ChargeCurveView(activity)
+        val clp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, UiKit.dp(activity, 130))
+        clp.bottomMargin = UiKit.dp(activity, 8)
+        curveView.layoutParams = clp
+        curveCard.addView(curveView)
+        var sampling = true
+        val toggleBtn = UiKit.neonButton(activity, "Pause Curve", UiKit.amber()) {}
+        val resetBtn = UiKit.neonButton(activity, "Reset", UiKit.textSecondary(activity)) {
+            wattSamples.clear()
+            tempSamples.clear()
+            peakWatts = 0.0
+            curveView.invalidate()
+            legend.text = "Curve reset — collecting fresh samples..."
+        }
+        toggleBtn.setOnClickListener {
+            sampling = !sampling
+            toggleBtn.text = if (sampling) "Pause Curve" else "Resume Curve"
+        }
+        curveCard.addView(UiKit.buttonRow(activity, toggleBtn, resetBtn))
+        container.addView(curveCard)
+
+        val ticker = object : Runnable {
+            override fun run() {
+                if (!curveView.isAttachedToWindow) {
+                    stopChargeCurve()
+                    return
+                }
+                if (sampling) {
+                    val w = getLiveBatteryWatts(activity)
+                    val t = HardwareCollector.getBatteryTempCelsius(activity)
+                    wattSamples.add(w)
+                    tempSamples.add(t)
+                    if (wattSamples.size > 60) {
+                        wattSamples.removeAt(0)
+                        tempSamples.removeAt(0)
+                    }
+                    legend.text = String.format(Locale.US, "● Power: %.2f W (Peak %.1f W)   ● Temp: %.1f °C", w, peakWatts, t)
+                    curveView.invalidate()
+                }
+                curveHandler.postDelayed(this, 1000L)
+            }
+        }
+        curveRunnable = ticker
+        curveHandler.postDelayed(ticker, 1000L)
+
+        // 3. Charge Limit Alarm (80% / 85% / 90% / 100% / Off)
         val alarmCard = UiKit.card(activity, UiKit.amber())
         alarmCard.addView(UiKit.cardTitle(activity, "BATTERY LONGEVITY CHARGE ALARM", UiKit.amber()))
         val target = UiKit.prefs(activity).getInt("charge_alarm_pct", 85)
@@ -144,7 +220,7 @@ object BatteryProKt {
         ))
         container.addView(alarmCard)
 
-        // 3. One-Tap System Battery & Power Shortcuts
+        // 4. One-Tap System Battery & Power Shortcuts
         val sysCard = UiKit.card(activity, UiKit.accentPrimary(activity))
         sysCard.addView(UiKit.cardTitle(activity, "QUICK SYSTEM SHORTCUTS", UiKit.accentPrimary(activity)))
         sysCard.addView(UiKit.buttonRow(activity,
@@ -156,6 +232,73 @@ object BatteryProKt {
             UiKit.neonButton(activity, "Device Info", UiKit.amber()) { openAction(activity, Settings.ACTION_DEVICE_INFO_SETTINGS) }
         ))
         container.addView(sysCard)
+    }
+
+    private class ChargeCurveView(ctx: Context) : View(ctx) {
+        private val gridPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.argb(35, 148, 163, 184)
+            strokeWidth = 1.5f
+        }
+        private val wattPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = UiKit.green()
+            style = Paint.Style.STROKE
+            strokeWidth = 5f
+            strokeCap = Paint.Cap.ROUND
+            strokeJoin = Paint.Join.ROUND
+        }
+        private val tempPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = UiKit.amber()
+            style = Paint.Style.STROKE
+            strokeWidth = 3.5f
+            strokeCap = Paint.Cap.ROUND
+            strokeJoin = Paint.Join.ROUND
+        }
+        private val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = UiKit.textSecondary(ctx)
+            textSize = 24f
+        }
+
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas)
+            val w = width.toFloat()
+            val h = height.toFloat()
+            if (w <= 0f || h <= 0f) return
+            val padT = 18f
+            val padB = 22f
+            val chartH = (h - padT - padB).coerceAtLeast(20f)
+            for (i in 0..3) {
+                val y = padT + chartH * (i / 3f)
+                canvas.drawLine(0f, y, w, y, gridPaint)
+            }
+            val n = wattSamples.size
+            if (n < 2) {
+                canvas.drawText("Sampling live Watts (green) & Temp °C (amber)...", 12f, h / 2f, labelPaint)
+                return
+            }
+            val maxW = (wattSamples.maxOrNull() ?: 10f).coerceAtLeast(5f) * 1.15f
+            val minT = ((tempSamples.minOrNull() ?: 25f) - 3f).coerceAtLeast(10f)
+            val maxT = ((tempSamples.maxOrNull() ?: 40f) + 3f).coerceAtLeast(minT + 10f)
+            val dx = w / (n - 1).coerceAtLeast(1)
+
+            val wPath = Path()
+            val tPath = Path()
+            for (i in 0 until n) {
+                val x = i * dx
+                val wy = padT + chartH * (1f - (wattSamples[i] / maxW).coerceIn(0f, 1f))
+                val ty = padT + chartH * (1f - ((tempSamples[i] - minT) / (maxT - minT)).coerceIn(0f, 1f))
+                if (i == 0) {
+                    wPath.moveTo(x, wy)
+                    tPath.moveTo(x, ty)
+                } else {
+                    wPath.lineTo(x, wy)
+                    tPath.lineTo(x, ty)
+                }
+            }
+            canvas.drawPath(tPath, tempPaint)
+            canvas.drawPath(wPath, wattPaint)
+            canvas.drawText(String.format(Locale.US, "Max %.1fW", maxW), 8f, padT + 18f, labelPaint)
+            canvas.drawText(String.format(Locale.US, "%.0f–%.0f°C", minT, maxT), w - 130f, padT + 18f, labelPaint)
+        }
     }
 
     private fun setAlarm(activity: Activity, pct: Int, hint: TextView) {

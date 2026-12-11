@@ -10,6 +10,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
+import android.location.LocationManager
 import android.net.wifi.WifiManager
 import android.os.BatteryManager
 import android.os.Build
@@ -111,7 +112,7 @@ object DiagnosticsV4Kt {
         val bandCard = UiKit.card(activity, UiKit.accentPrimary(activity))
         bandCard.addView(UiKit.cardTitle(activity, "WI-FI & CELLULAR BAND VIEWER", UiKit.accentPrimary(activity)))
         val wm = activity.applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
-        val freq = try { wm?.connectionInfo?.frequency ?: 0 } catch (_: Exception) { 0 }
+        @Suppress("DEPRECATION") val freq = try { wm?.connectionInfo?.frequency ?: 0 } catch (_: Exception) { 0 }
         val wifiBand = when {
             freq in 2400..2500 -> "2.4 GHz ($freq MHz)"
             freq in 4900..5900 -> "5 GHz ($freq MHz)"
@@ -228,9 +229,24 @@ object DiagnosticsV4Kt {
         }
         try {
             val bm = activity.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager
-            val scanner = bm?.adapter?.bluetoothLeScanner
+            val adapter = bm?.adapter
+            if (adapter == null || !adapter.isEnabled) {
+                out.text = "Bluetooth is OFF — Enable Bluetooth first to scan nearby BLE devices."
+                out.setTextColor(UiKit.amber())
+                return
+            }
+            val lm = activity.getSystemService(Context.LOCATION_SERVICE) as? LocationManager
+            val locOn = if (Build.VERSION.SDK_INT >= 28) (lm?.isLocationEnabled == true)
+                else (lm?.isProviderEnabled(LocationManager.GPS_PROVIDER) == true || lm?.isProviderEnabled(LocationManager.NETWORK_PROVIDER) == true)
+            if (Build.VERSION.SDK_INT >= 23 && !locOn) {
+                out.text = "System Location (GPS) is OFF — Enable Location so Android delivers BLE scan results."
+                out.setTextColor(UiKit.amber())
+                return
+            }
+            val scanner = adapter.bluetoothLeScanner
             if (scanner == null) {
-                out.text = "Enable Bluetooth first to scan nearby devices."
+                out.text = "BLE Scanner unavailable on this Bluetooth adapter."
+                out.setTextColor(UiKit.amber())
                 return
             }
             val found = LinkedHashMap<String, Int>()
@@ -238,14 +254,30 @@ object DiagnosticsV4Kt {
                 override fun onScanResult(callbackType: Int, result: ScanResult) {
                     val name = try { result.device.name ?: result.device.address } catch (_: Exception) { result.device.address }
                     found[name] = result.rssi
+                    val sb = StringBuilder("Scanning... Found ${found.size} BLE device(s):\n")
+                    found.entries.sortedByDescending { it.value }.take(8).forEach { (k, rssi) ->
+                        sb.append("• $k : $rssi dBm\n")
+                    }
+                    handler.post {
+                        out.text = sb.toString().trim()
+                        out.setTextColor(UiKit.textPrimary(activity))
+                    }
+                }
+                override fun onScanFailed(errorCode: Int) {
+                    handler.post {
+                        out.text = "BLE scan failed (code $errorCode). Try toggling Bluetooth."
+                        out.setTextColor(UiKit.red())
+                    }
                 }
             }
             out.text = "Scanning nearby Bluetooth LE devices (5s)..."
+            out.setTextColor(UiKit.accentPrimary(activity))
             scanner.startScan(cb)
             handler.postDelayed({
                 try { scanner.stopScan(cb) } catch (_: Exception) {}
                 if (found.isEmpty()) {
-                    out.text = "No BLE devices detected nearby."
+                    out.text = "Scan complete — No BLE devices advertising nearby."
+                    out.setTextColor(UiKit.textSecondary(activity))
                 } else {
                     val sb = StringBuilder("Found ${found.size} BLE device(s):\n")
                     found.entries.sortedByDescending { it.value }.take(8).forEach { (k, rssi) ->

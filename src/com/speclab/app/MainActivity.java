@@ -37,7 +37,12 @@ import com.speclab.app.kt.AdvancedHardwareKt;
 import com.speclab.app.kt.BatteryProKt;
 import com.speclab.app.kt.DeepDeviceInfoKt;
 import com.speclab.app.kt.NfcToolsKt;
+import com.speclab.app.kt.OnboardingLangKt;
 import com.speclab.app.kt.SmartToolsKt;
+import com.speclab.app.kt.StorageLabKt;
+import com.speclab.app.kt.UsbOtgLabKt;
+import android.view.KeyEvent;
+import android.view.MotionEvent;
 
 import java.io.File;
 import java.io.FileInputStream;
@@ -131,6 +136,10 @@ public class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == StorageLabKt.REQ_PICK_HASH_FILE && resultCode == RESULT_OK && data != null && data.getData() != null) {
+            StorageLabKt.onFilePicked(this, data.getData());
+            return;
+        }
         if (requestCode == 204 && resultCode == RESULT_OK && data != null && data.getData() != null) {
             Uri dest = data.getData();
             try {
@@ -146,6 +155,24 @@ public class MainActivity extends Activity {
                 Toast.makeText(this, "Save failed: " + e.getMessage(), Toast.LENGTH_LONG).show();
             }
         }
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        OnboardingLangKt.onPermissionsResult();
+    }
+
+    @Override
+    public boolean dispatchKeyEvent(KeyEvent event) {
+        if (UsbOtgLabKt.isGamepadActive() && UsbOtgLabKt.onGamepadKey(event)) return true;
+        return super.dispatchKeyEvent(event);
+    }
+
+    @Override
+    public boolean dispatchGenericMotionEvent(MotionEvent ev) {
+        if (UsbOtgLabKt.isGamepadActive() && UsbOtgLabKt.onGamepadMotion(ev)) return true;
+        return super.dispatchGenericMotionEvent(ev);
     }
 
     @Override
@@ -167,12 +194,25 @@ public class MainActivity extends Activity {
     protected void onPause() {
         NfcToolsKt.disableForegroundDispatch(this);
         liveHandler.removeCallbacks(liveRefresher);
+        if (toolsController != null) toolsController.stopLiveLabs();
+        BatteryProKt.stopChargeCurve();
         super.onPause();
+    }
+
+    @Override
+    @SuppressWarnings("deprecation")
+    public void onBackPressed() {
+        if (currentTab == 2 && toolsController != null && toolsController.handleBackPress()) {
+            return;
+        }
+        super.onBackPressed();
     }
 
     @Override
     protected void onDestroy() {
         if (testsController != null) testsController.cleanup();
+        if (toolsController != null) toolsController.stopLiveLabs();
+        BatteryProKt.stopChargeCurve();
         if (tts != null) { tts.stop(); tts.shutdown(); }
         super.onDestroy();
     }
@@ -347,12 +387,13 @@ public class MainActivity extends Activity {
                 currentInfoSub = idx;
                 refreshNavBars();
                 renderInfoSubTab();
+                OnboardingLangKt.animateContentEntrance(contentContainer);
             });
             subTabBar.addView(chip);
         }
 
         bottomNav.removeAllViews();
-        String[] navLabels = {"Info", "Tests", "Tools", "Settings"};
+        String[] navLabels = OnboardingLangKt.navLabels(this);
         for (int i = 0; i < navLabels.length; i++) {
             final int idx = i;
             boolean sel = (i == currentTab);
@@ -370,6 +411,7 @@ public class MainActivity extends Activity {
                         ? Color.argb(28, Color.red(accent), Color.green(accent), Color.blue(accent))
                         : Color.argb(44, Color.red(accent), Color.green(accent), Color.blue(accent));
                 iconPill.setBackground(UiKit.roundedRect(pillFill, 0, 24, 0, this));
+                OnboardingLangKt.animatePillPop(iconPill);
             }
             int iconCol = sel ? accent : (UiKit.isLight(this) ? Color.parseColor("#1E293B") : UiKit.textSecondary(this));
             UiKit.NavIconView icon = new UiKit.NavIconView(this, i, iconCol);
@@ -379,9 +421,12 @@ public class MainActivity extends Activity {
             item.addView(iconPill);
             item.setOnClickListener(v -> {
                 if (currentTab == 1 && idx != 1) testsController.cleanup();
+                if (currentTab == 2 && idx != 2 && toolsController != null) toolsController.stopLiveLabs();
+                BatteryProKt.stopChargeCurve();
                 currentTab = idx;
                 refreshNavBars();
                 renderCurrentTab();
+                OnboardingLangKt.animateContentEntrance(contentContainer);
             });
             bottomNav.addView(item);
         }
@@ -759,6 +804,10 @@ public class MainActivity extends Activity {
     }
 
     private void renderSettingsTab() {
+        OnboardingLangKt.appendSettingsLanguageAndPerms(this, contentContainer, () -> {
+            buildShell();
+            renderCurrentTab();
+        });
         int accent = UiKit.accentPrimary(this);
         int greenCol = UiKit.adaptColor(this, UiKit.green());
         int magCol = UiKit.adaptColor(this, UiKit.accentSecondary(this));
@@ -768,7 +817,7 @@ public class MainActivity extends Activity {
         prefCard.addView(UiKit.cardTitle(this, "APPEARANCE & THEMES", accent));
 
         prefCard.addView(UiKit.subLabel(this, "Theme Style"));
-        int theme = UiKit.prefs(this).getInt("theme_mode", 0);
+        int theme = UiKit.prefs(this).getInt("theme_mode", 2);
         prefCard.addView(UiKit.buttonRow(this,
                 UiKit.themePreviewCard(this, "Neon Dark", Color.parseColor("#080C16"), Color.parseColor("#162038"),
                         Color.parseColor("#00F0FF"), theme == 0, accent, v -> setThemeMode(0)),
@@ -1051,11 +1100,10 @@ public class MainActivity extends Activity {
     }
 
     private void showOnboardingDialog() {
-        new AlertDialog.Builder(this)
-                .setTitle("Welcome to SpecLab v1.0.0.0")
-                .setMessage("SpecLab v1.0.0.0 includes live hardware graphs, diagnostics, performance tools, privacy & security audits, sensor utilities, voice readout, and switchable app icons — 100% locally.")
-                .setPositiveButton("Get Started", (d, w) -> UiKit.prefs(this).edit().putBoolean("onboarding_done", true).apply())
-                .show();
+        OnboardingLangKt.showWelcomeWizard(this, () -> {
+            buildShell();
+            renderCurrentTab();
+        });
     }
 
     private void showPrivacyPolicy() {

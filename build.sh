@@ -13,9 +13,9 @@ rm -rf "$BUILD_DIR" && mkdir -p "$BUILD_DIR"/{res_compiled,gen,classes,dex}
 
 KT_FILES=$(find ./src -name "*.kt")
 JAVA_FILES=$(find ./src "$BUILD_DIR/gen" -name "*.java")
-"$KOTLINC" -jvm-target 11 -classpath "$ANDROID_JAR:$KOTLIN_STDLIB" -d "$BUILD_DIR/classes" $KT_FILES $JAVA_FILES
-javac -source 11 -target 11 -classpath "$ANDROID_JAR:$KOTLIN_STDLIB:$BUILD_DIR/classes" -d "$BUILD_DIR/classes" $JAVA_FILES
+"$KOTLINC" -J-Xmx1024m -jvm-target 1.8 -classpath "$ANDROID_JAR:$KOTLIN_STDLIB" -d "$BUILD_DIR/classes" $KT_FILES $JAVA_FILES
+javac -source 1.8 -target 1.8 -classpath "$ANDROID_JAR:$KOTLIN_STDLIB:$BUILD_DIR/classes" -d "$BUILD_DIR/classes" $JAVA_FILES
 "$BT/d8" --release --min-api 21 --lib "$ANDROID_JAR" --output "$BUILD_DIR/dex" $(find "$BUILD_DIR/classes" -name "*.class") "$KOTLIN_STDLIB"
-(cd "$BUILD_DIR/dex" && zip -q "$PWD/../unaligned.apk" classes*.dex)
+python3 -c 'import zipfile, glob, os; z=zipfile.ZipFile("./build/unaligned.apk","a",zipfile.ZIP_DEFLATED); [z.write(f, os.path.basename(f)) for f in sorted(glob.glob("./build/dex/classes*.dex"))]; z.close()'
 "$BT/zipalign" -f -p 4 "$BUILD_DIR/unaligned.apk" "$BUILD_DIR/SpecLab-unsigned.apk"
 echo "Built $BUILD_DIR/SpecLab-unsigned.apk — sign with apksigner before installing."
