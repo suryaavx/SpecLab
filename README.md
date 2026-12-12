@@ -24,7 +24,7 @@ All readings, benchmarks, and exported reports run locally on your device.
 Get the latest signed APK from the [Releases](https://github.com/suryaavx/SpecLab/releases) page.
 
 - **Package ID:** `com.speclab.app`
-- **Version:** `1.2.1.0` (`versionCode: 27`)
+- **Version:** `1.3.0.0` (`versionCode: 28`)
 - **Minimum Android:** Android 5.0+ (API 21, target SDK 34)
 - **Signer SHA-256:** `4fbc65a5ad1892e63584f4161edfcc918c0a0a820a10cfb92cec413138d10f21`
 

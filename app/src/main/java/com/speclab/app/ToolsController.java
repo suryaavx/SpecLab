@@ -225,7 +225,7 @@ public class ToolsController {
         };
 
         TextView hubHdr = new TextView(activity);
-        hubHdr.setText("SPECLAB v1.2 TOOLKIT  •  26 MODULES");
+        hubHdr.setText("SPECLAB v1.3 TOOLKIT  •  26 MODULES");
         hubHdr.setTextSize(11f);
         hubHdr.setTypeface(Typeface.DEFAULT_BOLD);
         hubHdr.setLetterSpacing(0.08f);
@@ -312,6 +312,7 @@ public class ToolsController {
                 tile.addView(tSub);
 
                 final int targetIdx = idx;
+                OnboardingLangKt.attachPressBounce(tile);
                 tile.setOnClickListener(v -> {
                     activePack = targetIdx;
                     render.run();

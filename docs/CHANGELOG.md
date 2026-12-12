@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.3.0.0 (Build 28)
+- Upgraded full-screen Welcome Screen with live device detection pill (model, Android version, core count), v1.3 badge, 4 accent-coded feature cards reflecting all 26 modules, and spring hero animation.
+- Upgraded app-wide animations: smooth interpolated RadialGaugeView arc sweeps (zero-flicker live telemetry), tactile press-bounce on all Tool Hub tiles and buttons, and staggered scale+fade card entrances tuned for 120 Hz.
+
 ## v1.2.1.0 (Build 27)
 - Fixed white status-bar/cutout gap in Screen & OLED Lab on Android 15/16 using true edge-to-edge immersive fullscreen (`LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS`).
 - Added 6 full-screen panel tests: Gray & Uniformity (1%–75%), RGB / Dead Pixel, Color Banding, Sharpness Grid, Pixel Refresher, and White Point Split.

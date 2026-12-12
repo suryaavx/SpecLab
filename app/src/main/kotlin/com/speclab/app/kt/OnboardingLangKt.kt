@@ -295,32 +295,52 @@ object OnboardingLangKt {
 
     @JvmStatic
     fun animateContentEntrance(container: ViewGroup) {
-        val count = container.childCount.coerceAtMost(12)
-        val dy = UiKit.dp(container.context, 14).toFloat()
+        val count = container.childCount.coerceAtMost(14)
+        val dy = UiKit.dp(container.context, 16).toFloat()
         for (i in 0 until count) {
             val v = container.getChildAt(i) ?: continue
             v.animate().cancel()
             v.alpha = 0f
             v.translationY = dy
+            v.scaleX = 0.975f
+            v.scaleY = 0.975f
             v.animate()
                 .alpha(1f)
                 .translationY(0f)
-                .setStartDelay((i * 25L).coerceAtMost(180L))
-                .setDuration(230L)
-                .setInterpolator(DecelerateInterpolator(1.8f))
+                .scaleX(1f)
+                .scaleY(1f)
+                .setStartDelay((i * 26L).coerceAtMost(190L))
+                .setDuration(240L)
+                .setInterpolator(DecelerateInterpolator(2.0f))
                 .start()
+        }
+    }
+
+    @JvmStatic
+    fun attachPressBounce(view: View) {
+        view.setOnTouchListener { v, ev ->
+            when (ev.actionMasked) {
+                android.view.MotionEvent.ACTION_DOWN -> {
+                    v.animate().scaleX(0.965f).scaleY(0.965f).setDuration(85L).start()
+                }
+                android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> {
+                    v.animate().scaleX(1f).scaleY(1f).setDuration(150L)
+                        .setInterpolator(OvershootInterpolator(1.6f)).start()
+                }
+            }
+            false
         }
     }
 
     @JvmStatic
     fun animatePillPop(view: View) {
         view.animate().cancel()
-        view.scaleX = 0.88f
-        view.scaleY = 0.88f
+        view.scaleX = 0.86f
+        view.scaleY = 0.86f
         view.animate()
             .scaleX(1f)
             .scaleY(1f)
-            .setDuration(240L)
+            .setDuration(250L)
             .setInterpolator(OvershootInterpolator(2.2f))
             .start()
     }
@@ -463,10 +483,10 @@ object OnboardingLangKt {
 
             when (step) {
                 0 -> {
-                    // STEP 0: FULL-SCREEN WELCOME SCREEN
+                    // STEP 0: FULL-SCREEN WELCOME SCREEN (v1.3.0.0)
                     bodyContainer.gravity = Gravity.CENTER_HORIZONTAL
                     val spacerTop = View(activity).apply {
-                        layoutParams = LinearLayout.LayoutParams(1, UiKit.dp(activity, 36))
+                        layoutParams = LinearLayout.LayoutParams(1, UiKit.dp(activity, 20))
                     }
                     bodyContainer.addView(spacerTop)
 
@@ -476,15 +496,30 @@ object OnboardingLangKt {
                         clipToOutline = true
                         outlineProvider = object : ViewOutlineProvider() {
                             override fun getOutline(v: View, o: Outline) {
-                                o.setRoundRect(0, 0, v.width, v.height, UiKit.dp(activity, 22).toFloat())
+                                o.setRoundRect(0, 0, v.width, v.height, UiKit.dp(activity, 24).toFloat())
                             }
                         }
-                        val sz = UiKit.dp(activity, 88)
+                        val sz = UiKit.dp(activity, 92)
                         val ilp = LinearLayout.LayoutParams(sz, sz)
-                        ilp.bottomMargin = UiKit.dp(activity, 22)
+                        ilp.bottomMargin = UiKit.dp(activity, 14)
                         layoutParams = ilp
+                        elevation = UiKit.dp(activity, 6).toFloat()
                     }
                     bodyContainer.addView(logo)
+                    animatePillPop(logo)
+
+                    val verBadge = TextView(activity).apply {
+                        text = "SpecLab v1.3.0.0  •  Offline Hardware Suite"
+                        textSize = 11.5f
+                        typeface = Typeface.DEFAULT_BOLD
+                        setTextColor(acc)
+                        setPadding(UiKit.dp(activity, 12), UiKit.dp(activity, 5), UiKit.dp(activity, 12), UiKit.dp(activity, 5))
+                        background = UiKit.roundedRect(Color.argb(22, Color.red(acc), Color.green(acc), Color.blue(acc)), acc, 16, 1, activity)
+                        layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                            bottomMargin = UiKit.dp(activity, 12)
+                        }
+                    }
+                    bodyContainer.addView(verBadge)
 
                     val title = TextView(activity).apply {
                         text = lp.welcomeTitle
@@ -495,39 +530,62 @@ object OnboardingLangKt {
                     }
                     val tag = TextView(activity).apply {
                         text = lp.welcomeTagline
-                        textSize = 14.5f
+                        textSize = 14f
                         gravity = Gravity.CENTER
                         setTextColor(UiKit.textSecondary(activity))
-                        setPadding(UiKit.dp(activity, 8), UiKit.dp(activity, 10), UiKit.dp(activity, 8), UiKit.dp(activity, 28))
+                        setPadding(UiKit.dp(activity, 6), UiKit.dp(activity, 8), UiKit.dp(activity, 6), UiKit.dp(activity, 14))
                     }
                     bodyContainer.addView(title)
                     bodyContainer.addView(tag)
 
+                    val devPill = TextView(activity).apply {
+                        val cores = Runtime.getRuntime().availableProcessors()
+                        text = "Detected: ${Build.MANUFACTURER} ${Build.MODEL}  •  Android ${Build.VERSION.RELEASE}  •  ${cores}-Core"
+                        textSize = 11.5f
+                        gravity = Gravity.CENTER
+                        setTextColor(UiKit.textPrimary(activity))
+                        setPadding(UiKit.dp(activity, 12), UiKit.dp(activity, 8), UiKit.dp(activity, 12), UiKit.dp(activity, 8))
+                        background = UiKit.roundedRect(UiKit.cardColor(activity), UiKit.borderColor(activity), 12, 1, activity)
+                        layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                            bottomMargin = UiKit.dp(activity, 16)
+                        }
+                    }
+                    bodyContainer.addView(devPill)
+
                     val highlights = listOf(
-                        "100% Offline & Private" to "All diagnostics, benchmarks, and reports stay strictly on your device.",
-                        "Accurate Live Telemetry" to "Real SoC thermal zones, per-core frequencies, auto-scaled graphs, and power draw.",
-                        "24 Built-in Pro Modules" to "5G/Wi-Fi RF Lab, Widevine DRM, UFS Speed, USB OTG, Root Lab, QR Studio & more."
+                        Triple("26 Built-in Pro Modules + ? Guide", "Screen & OLED Lab, Offline Benchmark Suite, Speed Test Pro, Root Lab, 5G/Wi-Fi RF Lab, NFC, Crypto Vault & more—every tool includes a step-by-step guide.", acc),
+                        Triple("Deep Hardware Specs & Live Graphs", "CPU clusters, L1–L3 caches, 4KB/16KB kernel page size, Camera2 optics, Battery cycles/power curve, and auto-scaled Bezier graphs.", UiKit.green()),
+                        Triple("100% Offline & Zero Tracking", "No accounts, no ads, and no cloud trackers. Every benchmark, audit, and PDF/TXT/JSON report stays strictly on your device.", UiKit.accentSecondary(activity)),
+                        Triple("Global Languages & Clear Privacy", "8 languages, all ISO countries with regional privacy terms (GDPR, DPDP, CCPA & Global), and opt-in hardware permissions.", UiKit.amber())
                     )
-                    for ((hTitle, hDesc) in highlights) {
+                    for ((hTitle, hDesc, barCol) in highlights) {
                         val card = LinearLayout(activity).apply {
                             orientation = LinearLayout.VERTICAL
-                            val p = UiKit.dp(activity, 14)
+                            val p = UiKit.dp(activity, 13)
                             setPadding(p, p, p, p)
                             background = UiKit.roundedRect(UiKit.cardColor(activity), UiKit.borderColor(activity), 16, 1, activity)
                             val clp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-                            clp.bottomMargin = UiKit.dp(activity, 10)
+                            clp.bottomMargin = UiKit.dp(activity, 9)
                             layoutParams = clp
                         }
+                        val bar = View(activity).apply {
+                            background = UiKit.roundedRect(barCol, barCol, 4, 0, activity)
+                            layoutParams = LinearLayout.LayoutParams(UiKit.dp(activity, 26), UiKit.dp(activity, 3)).apply {
+                                bottomMargin = UiKit.dp(activity, 6)
+                            }
+                        }
+                        card.addView(bar)
                         card.addView(TextView(activity).apply {
                             text = hTitle
-                            textSize = 14f
+                            textSize = 13.5f
                             typeface = Typeface.DEFAULT_BOLD
                             setTextColor(UiKit.textPrimary(activity))
                         })
                         card.addView(TextView(activity).apply {
                             text = hDesc
-                            textSize = 12f
+                            textSize = 11.8f
                             setTextColor(UiKit.textSecondary(activity))
+                            setLineSpacing(0f, 1.12f)
                             setPadding(0, UiKit.dp(activity, 3), 0, 0)
                         })
                         bodyContainer.addView(card)

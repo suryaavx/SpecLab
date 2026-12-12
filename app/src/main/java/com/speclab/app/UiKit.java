@@ -409,6 +409,16 @@ public class UiKit {
         b.setLayoutParams(lp);
         b.setClickable(true);
         b.setFocusable(true);
+        b.setOnTouchListener((v, ev) -> {
+            int act = ev.getActionMasked();
+            if (act == android.view.MotionEvent.ACTION_DOWN) {
+                v.animate().scaleX(0.965f).scaleY(0.965f).setDuration(85).start();
+            } else if (act == android.view.MotionEvent.ACTION_UP || act == android.view.MotionEvent.ACTION_CANCEL) {
+                v.animate().scaleX(1f).scaleY(1f).setDuration(140)
+                        .setInterpolator(new android.view.animation.OvershootInterpolator(1.5f)).start();
+            }
+            return false;
+        });
         b.setOnClickListener(v -> {
             if (prefs(ctx).getBoolean("haptic_feedback", true)) {
                 v.performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY);
@@ -476,7 +486,9 @@ public class UiKit {
     }
 
     public static class RadialGaugeView extends View {
-        private final float percent;
+        private static final java.util.HashMap<String, Float> LAST_PERCENTS = new java.util.HashMap<>();
+        private final float targetPercent;
+        private float animatedPercent;
         private final String centerText;
         private final String subLabel;
         private final int color;
@@ -489,7 +501,10 @@ public class UiKit {
         public RadialGaugeView(Context ctx, float percent, String centerText, String subLabel, int color) {
             super(ctx);
             this.ctx = ctx;
-            this.percent = Math.max(0f, Math.min(100f, percent));
+            this.targetPercent = Math.max(0f, Math.min(100f, percent));
+            Float prev = LAST_PERCENTS.get(subLabel);
+            this.animatedPercent = prev != null ? prev : 0f;
+            LAST_PERCENTS.put(subLabel, this.targetPercent);
             this.centerText = centerText;
             this.subLabel = subLabel;
             this.color = adaptColor(ctx, color);
@@ -516,6 +531,23 @@ public class UiKit {
         }
 
         @Override
+        protected void onAttachedToWindow() {
+            super.onAttachedToWindow();
+            if (Math.abs(targetPercent - animatedPercent) > 0.5f) {
+                android.animation.ValueAnimator va = android.animation.ValueAnimator.ofFloat(animatedPercent, targetPercent);
+                va.setDuration(420L);
+                va.setInterpolator(new android.view.animation.DecelerateInterpolator(1.8f));
+                va.addUpdateListener(a -> {
+                    animatedPercent = (Float) a.getAnimatedValue();
+                    invalidate();
+                });
+                va.start();
+            } else {
+                animatedPercent = targetPercent;
+            }
+        }
+
+        @Override
         protected void onDraw(Canvas canvas) {
             float w = getWidth(), h = getHeight();
             float size = Math.min(w, h - dp(ctx, 18));
@@ -524,7 +556,7 @@ public class UiKit {
             float top = pad;
             RectF oval = new RectF(left, top, left + size - 2 * pad, top + size - 2 * pad);
             canvas.drawArc(oval, 135f, 270f, false, track);
-            canvas.drawArc(oval, 135f, 270f * (percent / 100f), false, arc);
+            canvas.drawArc(oval, 135f, 270f * (animatedPercent / 100f), false, arc);
             canvas.drawText(centerText, w / 2f, oval.centerY() + dp(ctx, 5), txtVal);
             canvas.drawText(subLabel, w / 2f, h - dp(ctx, 4), txtLbl);
         }
