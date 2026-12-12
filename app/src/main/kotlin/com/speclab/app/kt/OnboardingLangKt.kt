@@ -295,23 +295,23 @@ object OnboardingLangKt {
 
     @JvmStatic
     fun animateContentEntrance(container: ViewGroup) {
-        val count = container.childCount.coerceAtMost(14)
-        val dy = UiKit.dp(container.context, 16).toFloat()
+        if (!UiKit.prefs(container.context).getBoolean("smooth_animations", true)) return
+        // Animate only top 6 visible items with GPU hardware layers — zero jank even on 26-card grids
+        val count = container.childCount.coerceAtMost(6)
+        val dy = UiKit.dp(container.context, 10).toFloat()
+        val interp = DecelerateInterpolator(1.6f)
         for (i in 0 until count) {
             val v = container.getChildAt(i) ?: continue
             v.animate().cancel()
             v.alpha = 0f
             v.translationY = dy
-            v.scaleX = 0.975f
-            v.scaleY = 0.975f
             v.animate()
                 .alpha(1f)
                 .translationY(0f)
-                .scaleX(1f)
-                .scaleY(1f)
-                .setStartDelay((i * 26L).coerceAtMost(190L))
-                .setDuration(240L)
-                .setInterpolator(DecelerateInterpolator(2.0f))
+                .setStartDelay(i * 18L)
+                .setDuration(165L)
+                .setInterpolator(interp)
+                .withLayer()
                 .start()
         }
     }
@@ -319,13 +319,14 @@ object OnboardingLangKt {
     @JvmStatic
     fun attachPressBounce(view: View) {
         view.setOnTouchListener { v, ev ->
+            if (!UiKit.prefs(v.context).getBoolean("smooth_animations", true)) return@setOnTouchListener false
             when (ev.actionMasked) {
                 android.view.MotionEvent.ACTION_DOWN -> {
-                    v.animate().scaleX(0.965f).scaleY(0.965f).setDuration(85L).start()
+                    v.animate().scaleX(0.97f).scaleY(0.97f).setDuration(65L).withLayer().start()
                 }
                 android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> {
-                    v.animate().scaleX(1f).scaleY(1f).setDuration(150L)
-                        .setInterpolator(OvershootInterpolator(1.6f)).start()
+                    v.animate().scaleX(1f).scaleY(1f).setDuration(120L)
+                        .setInterpolator(DecelerateInterpolator(1.5f)).withLayer().start()
                 }
             }
             false
@@ -333,15 +334,40 @@ object OnboardingLangKt {
     }
 
     @JvmStatic
+    fun animateTabSlide(container: ViewGroup, direction: Int) {
+        if (!UiKit.prefs(container.context).getBoolean("smooth_animations", true)) return
+        val count = container.childCount.coerceAtMost(6)
+        val dx = UiKit.dp(container.context, 16).toFloat() * (if (direction >= 0) 1f else -1f)
+        val interp = DecelerateInterpolator(1.8f)
+        for (i in 0 until count) {
+            val v = container.getChildAt(i) ?: continue
+            v.animate().cancel()
+            v.alpha = 0f
+            v.translationX = dx
+            v.translationY = 0f
+            v.animate()
+                .alpha(1f)
+                .translationX(0f)
+                .setStartDelay(i * 14L)
+                .setDuration(170L)
+                .setInterpolator(interp)
+                .withLayer()
+                .start()
+        }
+    }
+
+    @JvmStatic
     fun animatePillPop(view: View) {
+        if (!UiKit.prefs(view.context).getBoolean("smooth_animations", true)) return
         view.animate().cancel()
-        view.scaleX = 0.86f
-        view.scaleY = 0.86f
+        view.scaleX = 0.90f
+        view.scaleY = 0.90f
         view.animate()
             .scaleX(1f)
             .scaleY(1f)
-            .setDuration(250L)
-            .setInterpolator(OvershootInterpolator(2.2f))
+            .setDuration(180L)
+            .setInterpolator(OvershootInterpolator(1.8f))
+            .withLayer()
             .start()
     }
 
@@ -509,7 +535,7 @@ object OnboardingLangKt {
                     animatePillPop(logo)
 
                     val verBadge = TextView(activity).apply {
-                        text = "SpecLab v1.3.0.0  •  Offline Hardware Suite"
+                        text = "SpecLab v1.6.1.0  •  Offline Hardware Suite"
                         textSize = 11.5f
                         typeface = Typeface.DEFAULT_BOLD
                         setTextColor(acc)

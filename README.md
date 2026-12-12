@@ -24,7 +24,7 @@ All readings, benchmarks, and exported reports run locally on your device.
 Get the latest signed APK from the [Releases](https://github.com/suryaavx/SpecLab/releases) page.
 
 - **Package ID:** `com.speclab.app`
-- **Version:** `1.3.0.0` (`versionCode: 28`)
+- **Version:** `1.6.1.0` (`versionCode: 33`)
 - **Minimum Android:** Android 5.0+ (API 21, target SDK 34)
 - **Signer SHA-256:** `4fbc65a5ad1892e63584f4161edfcc918c0a0a820a10cfb92cec413138d10f21`
 
@@ -33,7 +33,7 @@ Get the latest signed APK from the [Releases](https://github.com/suryaavx/SpecLa
 - **Live Telemetry & Auto-Scaled Graphs:** Per-core CPU frequencies, expanded SoC thermal zones, RAM usage, battery temperature, and a live Watts + Temperature charging curve.
 - **Deep Hardware Specs & Export:** CPU cluster topology, L1–L3 caches, 4 KB/16 KB kernel page size, GPU/Vulkan/OpenGL ES, Widevine DRM/codecs, Camera2 sensor optics (RAW/OIS/focal length), Battery cycle count & power draw, Dual-SIM 5G/LTE radio info, and exportable PDF/TXT/JSON reports.
 - **Interactive Hardware Tests:** Dead-pixel check, multi-touch test, speakers, microphone, vibration, flashlight, sensors, and biometrics.
-- **26 Built-in Tool Modules (with `? Guide` on every tool):**
+- **26 Built-in Tool Modules (with `Guide` on every tool):**
   - *Core & Hardware:* **Screen & OLED Lab** (edge-to-edge 1%–75% gray uniformity, RGB/dead-pixel, color banding, sharpness grid, pixel refresher, white point split, live touch sampling Hz & multi-touch, Choreographer FPS meter), **Benchmark Suite** (offline CPU/Crypto/RAM benchmark with thermal delta), Motion Lab, Display & Cam, Media & DRM, USB & Gamepad, Storage & Hash, Thermal Stress, Audio Lab, NFC Tools.
   - *Network & RF:* **Upgraded Speed Test** (Quick/Standard/Heavy payloads, peak Mbps, loaded-latency Bufferbloat grade, DNS & TLS handshake timing, 1 GB transfer ETAs, IPv6 & 4-way DNS latency matrix), RF & Signal, Net & WoL, GPS Speed & Pin.
   - *Root & System:* **Root Lab** (Magisk/KernelSU/APatch & module inspector, SELinux Enforcing/Permissive toggle, Soft Reboot/SystemUI/Recovery/Fastboot/EDL power menu, CPU governor, RAM cache drop, TCP BBR, 120 Hz lock, charging pause, Wireless ADB, boot/init_boot partition backup, live `getprop` search, shell console, and app freezer), Dev & RF Kit, Pro System, Power Tools, Performance, Privacy Audit.
@@ -87,7 +87,7 @@ SpecLab/
 ├── app/src/main/
 │   ├── AndroidManifest.xml     # App components, permissions, widgets & tiles
 │   ├── java/com/speclab/app/   # Java core UI, collectors, tests & tool hub
-│   ├── kotlin/com/speclab/app/kt/ # 34 Kotlin diagnostic & utility modules
+│   ├── kotlin/com/speclab/app/kt/ # 35 Kotlin diagnostic & utility modules
 │   └── res/                    # Layouts, adaptive icons, styles & XML configs
 ├── docs/
 │   ├── CHANGELOG.md            # Version history

@@ -152,22 +152,30 @@ object SpeedTestKt {
             }
             hero.addView(gauge)
 
-            // Live Throughput Graph
+            // Detailed Live Throughput vs Time Graph (Real Mbps + Min/Avg/Peak + Time Axis)
             if (downCurve.size >= 2 || upCurve.size >= 2) {
+                val peak = maxOf(
+                    downCurve.maxOrNull() ?: 10f,
+                    upCurve.maxOrNull() ?: 10f,
+                    10f
+                ) * 1.15f
+                val estSec = maxOf(downCurve.size, upCurve.size) * 0.45
                 val g = UiKit.TelemetryGraphView(activity).apply {
                     setLabels(
                         String.format(Locale.US, "Upload (%.1f Mbps)", lastUpMbps),
                         String.format(Locale.US, "Download (%.1f Mbps)", lastDownMbps)
                     )
-                    val peak = maxOf(
-                        downCurve.maxOrNull() ?: 10f,
-                        upCurve.maxOrNull() ?: 10f,
-                        10f
-                    )
-                    val normDown = downCurve.map { (it / peak) * 100f }
-                    val normUp = if (upCurve.isNotEmpty()) upCurve.map { 20f + (it / peak) * 60f } else listOf(20f, 20f)
-                    setHistory(normUp, if (normDown.size >= 2) normDown else listOf(0f, 0f))
-                    layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, UiKit.dp(activity, 118))
+                    setUnits(" Mbps", " Mbps")
+                    setClampBounds(0f, peak, 0f, peak)
+                    setXLabels("0.0s", String.format(Locale.US, "%.1fs", estSec / 2.0), String.format(Locale.US, "%.1fs", estSec))
+                    setAnimateReveal(!running.get())
+                    val upData = if (upCurve.size >= 2) ArrayList(upCurve) else listOf(0f, 0f)
+                    val dnData = if (downCurve.size >= 2) ArrayList(downCurve) else listOf(0f, 0f)
+                    setHistory(upData, dnData)
+                    val lp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, UiKit.dp(activity, 168))
+                    lp.topMargin = UiKit.dp(activity, 4)
+                    lp.bottomMargin = UiKit.dp(activity, 6)
+                    layoutParams = lp
                 }
                 hero.addView(g)
             }

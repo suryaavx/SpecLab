@@ -79,7 +79,7 @@ public class ToolsController {
 
     private final String[] packSubs = {
         "Mbps, Ping, Jitter & ISP", "Read, Write, Clone & Lock", "Wi-Fi, 5G Tower, LAN, GNSS", "Seismometer, G-Force, Baro",
-        "Live FPS, Lenses & Color", "Wake-on-LAN, SSL & CIDR", "Widevine L1, Codecs & BT", "OTG Bus, Sticks & Charger",
+        "Live FPS, Lenses & Color", "Wake-on-LAN, SSL & CIDR", "Widevine L1, Codecs & BT", "OTG Flash, Fastboot, Sticks & Cable",
         "UFS Speed, Hash & Mounts", "Hidden Menus, Logcat & RF", "CPU Throttle & Thermal Map", "Speedometer, 0-100 & Pin",
         "StrongBox, AES-GCM & Certs", "Offline QR, Lux & Morse", "dB Meter, Eject & Tone Gen", "SU, Modules, Kernel, ADB & Tweaks",
         "Private DNS, ADB & /proc", "SoC DB, ARFCN & Hash", "Metal, Level, Loupe & QR", "APK Extractor & USB-OTG",
@@ -162,12 +162,14 @@ public class ToolsController {
 
                     final int guidePackIdx = activePack;
                     TextView guideBtn = new TextView(activity);
-                    guideBtn.setText("? Guide");
+                    guideBtn.setText("Guide");
                     guideBtn.setTextSize(12f);
                     guideBtn.setTypeface(Typeface.DEFAULT_BOLD);
                     guideBtn.setTextColor(acc);
-                    guideBtn.setPadding(UiKit.dp(activity, 12), UiKit.dp(activity, 7), UiKit.dp(activity, 12), UiKit.dp(activity, 7));
-                    guideBtn.setBackground(UiKit.roundedRect(UiKit.cardColor(activity), acc, 16, 1, activity));
+                    guideBtn.setPadding(UiKit.dp(activity, 14), UiKit.dp(activity, 7), UiKit.dp(activity, 14), UiKit.dp(activity, 7));
+                    int tintFill = Color.argb(UiKit.isLight(activity) ? 22 : 34, Color.red(acc), Color.green(acc), Color.blue(acc));
+                    guideBtn.setBackground(UiKit.roundedRect(tintFill, acc, 16, 1, activity));
+                    OnboardingLangKt.attachPressBounce(guideBtn);
                     guideBtn.setOnClickListener(v -> ToolGuidesKt.showGuide(activity, guidePackIdx));
                     hdr.addView(guideBtn);
 
@@ -225,7 +227,7 @@ public class ToolsController {
         };
 
         TextView hubHdr = new TextView(activity);
-        hubHdr.setText("SPECLAB v1.3 TOOLKIT  •  26 MODULES");
+        hubHdr.setText("SPECLAB v1.6.1 TOOLKIT  •  26 MODULES");
         hubHdr.setTextSize(11f);
         hubHdr.setTypeface(Typeface.DEFAULT_BOLD);
         hubHdr.setLetterSpacing(0.08f);

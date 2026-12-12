@@ -7,6 +7,7 @@ import android.content.Context
 import android.graphics.Typeface
 import android.os.Build
 import android.view.View
+import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
@@ -31,7 +32,15 @@ object BenchmarkSuiteKt {
     private var compositeScore = 0
     private var startTemp = 0f
     private var endTemp = 0f
-    private var lastStatus = "Ready — Tap Run Full Benchmark (~8 sec, 100% offline)"
+    private var s1Sec = 0.0
+    private var s2Sec = 0.0
+    private var s3Sec = 0.0
+    private var s4Sec = 0.0
+    private var totalSec = 0.0
+    private var lastStatus = "Ready — Tap Run Full Benchmark (~6.5 sec, 100% offline)"
+
+    private val tempCurve = ArrayList<Float>()
+    private val loadCurve = ArrayList<Float>()
 
     @JvmStatic
     fun buildBenchmarkView(activity: Activity): View {
@@ -61,13 +70,19 @@ object BenchmarkSuiteKt {
 
             hero.addView(UiKit.buttonRow(activity,
                 UiKit.kpiTile(activity, "SpecLab Score", if (compositeScore > 0) compositeScore.toString() else "—", accent),
-                UiKit.kpiTile(activity, "Thermal Delta",
-                    if (compositeScore > 0) String.format(Locale.US, "%+.1f °C", endTemp - startTemp) else "—",
-                    if (endTemp - startTemp <= 4f) green else amber)
+                UiKit.kpiTile(activity, "Total Time",
+                    if (totalSec > 0.0) String.format(Locale.US, "%.2f s", totalSec) else "—", sec)
             ))
             hero.addView(UiKit.buttonRow(activity,
                 UiKit.kpiTile(activity, "Single-Core", if (singleScore > 0) singleScore.toString() else "—", sec),
                 UiKit.kpiTile(activity, "Multi-Core (${cores}T)", if (multiScore > 0) multiScore.toString() else "—", green)
+            ))
+            hero.addView(UiKit.buttonRow(activity,
+                UiKit.kpiTile(activity, "Thermal Delta",
+                    if (compositeScore > 0) String.format(Locale.US, "%+.1f °C", endTemp - startTemp) else "—",
+                    if (endTemp - startTemp <= 4f) green else amber),
+                UiKit.kpiTile(activity, "Tier Class",
+                    if (compositeScore > 0) tierLabel(compositeScore).replace(" Class", "") else "—", green)
             ))
 
             hero.addView(UiKit.buttonRow(activity,
@@ -82,10 +97,11 @@ object BenchmarkSuiteKt {
                         SpecLab Offline Benchmark Report
                         Device: ${Build.MANUFACTURER} ${Build.MODEL} ($cores cores)
                         Composite Score: $compositeScore (${tierLabel(compositeScore)})
-                        Single-Core Int: $singleScore
-                        Multi-Core Float: $multiScore
-                        SHA-256 Crypto: ${String.format(Locale.US, "%.1f MB/s", cryptoMbSec)}
-                        Memory Copy: ${String.format(Locale.US, "%.0f MB/s", memMbSec)}
+                        Total Duration: ${String.format(Locale.US, "%.2f s", totalSec)}
+                        Single-Core Int: $singleScore pts (${String.format(Locale.US, "%.2f s", s1Sec)})
+                        Multi-Core Float: $multiScore pts (${String.format(Locale.US, "%.2f s", s2Sec)})
+                        SHA-256 Crypto: ${String.format(Locale.US, "%.1f MB/s", cryptoMbSec)} (${String.format(Locale.US, "%.2f s", s3Sec)})
+                        Memory Copy: ${String.format(Locale.US, "%.0f MB/s", memMbSec)} (${String.format(Locale.US, "%.2f s", s4Sec)})
                         SoC Temp: ${String.format(Locale.US, "%.1f°C -> %.1f°C (%+.1f°C)", startTemp, endTemp, endTemp - startTemp)}
                     """.trimIndent()
                     val cm = activity.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
@@ -95,14 +111,79 @@ object BenchmarkSuiteKt {
             ))
             container.addView(hero)
 
+            // Detailed Time-Series Telemetry & Thermal Graph
+            if (loadCurve.size >= 2 || tempCurve.size >= 2) {
+                val gCard = UiKit.card(activity, accent)
+                gCard.addView(UiKit.cardTitle(activity, "BENCHMARK TELEMETRY & THERMAL CURVE", accent))
+                val g = UiKit.TelemetryGraphView(activity).apply {
+                    setLabels(
+                        String.format(Locale.US, "SoC Temp (%.1f°C)", endTemp.takeIf { it > 0f } ?: startTemp),
+                        "CPU Clock Load (%)"
+                    )
+                    setUnits("°C", "%")
+                    setClampBounds(15f, 95f, 0f, 100f)
+                    val endLabel = if (totalSec > 0.0) String.format(Locale.US, "%.1fs", totalSec) else "Live"
+                    val midLabel = if (totalSec > 0.0) String.format(Locale.US, "%.1fs", totalSec / 2.0) else "Mid"
+                    setXLabels("0.0s", midLabel, endLabel)
+                    setAnimateReveal(!running.get())
+                    synchronized(tempCurve) {
+                        setHistory(ArrayList(tempCurve), ArrayList(loadCurve))
+                    }
+                    layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, UiKit.dp(activity, 172))
+                }
+                gCard.addView(g)
+                container.addView(gCard)
+            }
+
+            // Animated Stage Breakdown & Timing Bar Chart
+            if (compositeScore > 0) {
+                val barCard = UiKit.card(activity, green)
+                barCard.addView(UiKit.cardTitle(activity, "STAGE BREAKDOWN & EXACT TIMINGS", green))
+                val chart = UiKit.BenchBarChartView(activity).apply {
+                    layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                }
+                val items = ArrayList<UiKit.BenchBarChartView.BarItem>()
+                items.add(UiKit.BenchBarChartView.BarItem(
+                    "1. Single-Core Integer",
+                    "$singleScore pts",
+                    String.format(Locale.US, "%.2fs", s1Sec),
+                    (singleScore / 4000f).coerceIn(0.08f, 1f),
+                    sec
+                ))
+                items.add(UiKit.BenchBarChartView.BarItem(
+                    "2. Multi-Core Float (${cores}T)",
+                    "$multiScore pts",
+                    String.format(Locale.US, "%.2fs", s2Sec),
+                    (multiScore / 12000f).coerceIn(0.08f, 1f),
+                    green
+                ))
+                items.add(UiKit.BenchBarChartView.BarItem(
+                    "3. SHA-256 Hardware Crypto",
+                    String.format(Locale.US, "%.1f MB/s", cryptoMbSec),
+                    String.format(Locale.US, "%.2fs", s3Sec),
+                    (cryptoMbSec.toFloat() / 900f).coerceIn(0.08f, 1f),
+                    accent
+                ))
+                items.add(UiKit.BenchBarChartView.BarItem(
+                    "4. RAM Copy Bandwidth",
+                    String.format(Locale.US, "%.0f MB/s", memMbSec),
+                    String.format(Locale.US, "%.2fs", s4Sec),
+                    (memMbSec.toFloat() / 16000f).coerceIn(0.08f, 1f),
+                    amber
+                ))
+                chart.setItems(items)
+                barCard.addView(chart)
+                container.addView(barCard)
+            }
+
             val detail = UiKit.card(activity, sec)
-            detail.addView(UiKit.cardTitle(activity, "SUBSYSTEM THROUGHPUT & TIER", sec))
+            detail.addView(UiKit.cardTitle(activity, "SUBSYSTEM THROUGHPUT & TIMING LOG", sec))
             detail.addView(UiKit.kvRow(activity, "Performance Tier", if (compositeScore > 0) tierLabel(compositeScore) else "Run test to classify", green))
-            detail.addView(UiKit.kvRow(activity, "Single-Core Integer", if (singleScore > 0) "$singleScore pts" else "—"))
-            detail.addView(UiKit.kvRow(activity, "Multi-Core Float (${cores}T)", if (multiScore > 0) "$multiScore pts" else "—"))
-            detail.addView(UiKit.kvRow(activity, "SHA-256 Crypto Speed", if (cryptoMbSec > 0) String.format(Locale.US, "%.1f MB/s", cryptoMbSec) else "—", accent))
-            detail.addView(UiKit.kvRow(activity, "RAM Copy Bandwidth", if (memMbSec > 0) String.format(Locale.US, "%.0f MB/s", memMbSec) else "—", accent))
-            detail.addView(UiKit.kvRow(activity, "Thermal Rise (SoC)", if (compositeScore > 0) String.format(Locale.US, "%.1f °C → %.1f °C", startTemp, endTemp) else "—"))
+            detail.addView(UiKit.kvRow(activity, "Single-Core Integer", if (singleScore > 0) "$singleScore pts  •  ${String.format(Locale.US, "%.2fs", s1Sec)}" else "—"))
+            detail.addView(UiKit.kvRow(activity, "Multi-Core Float (${cores}T)", if (multiScore > 0) "$multiScore pts  •  ${String.format(Locale.US, "%.2fs", s2Sec)}" else "—"))
+            detail.addView(UiKit.kvRow(activity, "SHA-256 Crypto Speed", if (cryptoMbSec > 0) String.format(Locale.US, "%.1f MB/s  •  %.2fs", cryptoMbSec, s3Sec) else "—", accent))
+            detail.addView(UiKit.kvRow(activity, "RAM Copy Bandwidth", if (memMbSec > 0) String.format(Locale.US, "%.0f MB/s  •  %.2fs", memMbSec, s4Sec) else "—", accent))
+            detail.addView(UiKit.kvRow(activity, "Thermal Rise (SoC)", if (compositeScore > 0) String.format(Locale.US, "%.1f °C → %.1f °C (%+.1f°C)", startTemp, endTemp, endTemp - startTemp) else "—"))
             container.addView(detail)
 
             val ref = UiKit.card(activity, green)
@@ -128,11 +209,38 @@ object BenchmarkSuiteKt {
 
     private fun runBenchmark(ctx: Context, onUpdate: () -> Unit) {
         if (!running.compareAndSet(false, true)) return
+        synchronized(tempCurve) {
+            tempCurve.clear()
+            loadCurve.clear()
+        }
         startTemp = HardwareCollector.getCpuTempCelsius(ctx)
+        endTemp = startTemp
+        s1Sec = 0.0; s2Sec = 0.0; s3Sec = 0.0; s4Sec = 0.0; totalSec = 0.0
         lastStatus = "Stage 1/4: Single-Core Prime & Integer..."
         onUpdate()
 
+        val sampling = AtomicBoolean(true)
+        val sampler = Thread {
+            while (sampling.get()) {
+                try {
+                    val t = HardwareCollector.getCpuTempCelsius(ctx)
+                    val dispT = if (t > 10f) t else HardwareCollector.getBatteryTempCelsius(ctx)
+                    val clk = HardwareCollector.getCpuFreqPercent().coerceIn(5f, 100f)
+                    endTemp = dispT
+                    synchronized(tempCurve) {
+                        tempCurve.add(dispT)
+                        loadCurve.add(clk)
+                    }
+                    Thread.sleep(220L)
+                } catch (_: Throwable) {
+                    break
+                }
+            }
+        }
+        sampler.start()
+
         Thread {
+            val tStartAll = System.nanoTime()
             try {
                 // Stage 1: Single-Core Integer Prime Sieve (1.5s budget)
                 val t1 = System.nanoTime()
@@ -142,6 +250,7 @@ object BenchmarkSuiteKt {
                     if (isPrime(n)) primes++
                     n++
                 }
+                s1Sec = (System.nanoTime() - t1) / 1_000_000_000.0
                 singleScore = (primes / 18).coerceAtLeast(100)
 
                 lastStatus = "Stage 2/4: Multi-Core Floating-Point..."
@@ -152,7 +261,8 @@ object BenchmarkSuiteKt {
                 val pool = Executors.newFixedThreadPool(cores)
                 val latch = CountDownLatch(cores)
                 val ops = LongArray(cores)
-                val t2End = System.nanoTime() + 2_000_000_000L
+                val t2Start = System.nanoTime()
+                val t2End = t2Start + 2_000_000_000L
                 for (i in 0 until cores) {
                     pool.execute {
                         var acc = 1.0 + i * 0.01
@@ -168,6 +278,7 @@ object BenchmarkSuiteKt {
                 }
                 latch.await()
                 pool.shutdownNow()
+                s2Sec = (System.nanoTime() - t2Start) / 1_000_000_000.0
                 val totalFpOps = ops.sum()
                 multiScore = (totalFpOps / 25_000L).toInt().coerceAtLeast(200)
 
@@ -184,8 +295,8 @@ object BenchmarkSuiteKt {
                     md.digest()
                     bytesHashed += block.size
                 }
-                val sec3 = (System.nanoTime() - t3) / 1_000_000_000.0
-                cryptoMbSec = (bytesHashed / (1024.0 * 1024.0)) / sec3
+                s3Sec = (System.nanoTime() - t3) / 1_000_000_000.0
+                cryptoMbSec = (bytesHashed / (1024.0 * 1024.0)) / s3Sec.coerceAtLeast(0.01)
 
                 lastStatus = "Stage 4/4: RAM Copy Bandwidth..."
                 onUpdate()
@@ -199,15 +310,17 @@ object BenchmarkSuiteKt {
                     System.arraycopy(srcArr, 0, dstArr, 0, srcArr.size)
                     bytesCopied += srcArr.size
                 }
-                val sec4 = (System.nanoTime() - t4) / 1_000_000_000.0
-                memMbSec = (bytesCopied / (1024.0 * 1024.0)) / sec4
+                s4Sec = (System.nanoTime() - t4) / 1_000_000_000.0
+                memMbSec = (bytesCopied / (1024.0 * 1024.0)) / s4Sec.coerceAtLeast(0.01)
 
+                totalSec = (System.nanoTime() - tStartAll) / 1_000_000_000.0
                 endTemp = HardwareCollector.getCpuTempCelsius(ctx)
                 compositeScore = (singleScore + multiScore + (cryptoMbSec * 4).toInt() + (memMbSec * 0.25).toInt())
-                lastStatus = "Completed — Score: $compositeScore (${tierLabel(compositeScore)})"
+                lastStatus = String.format(Locale.US, "Completed in %.2fs — Score: %d (%s)", totalSec, compositeScore, tierLabel(compositeScore))
             } catch (e: Throwable) {
                 lastStatus = "Benchmark error: ${e.message}"
             } finally {
+                sampling.set(false)
                 running.set(false)
                 onUpdate()
             }

@@ -132,6 +132,9 @@ object UsbOtgLabKt {
         ))
         root.addView(usbCard)
 
+        // 1B. Bootable USB OS Flasher & OTG Fastboot Flasher
+        UsbFlashLabKt.appendUsbFlashCards(activity, root)
+
         // 2. Gamepad / HID Controller Tester
         val padCard = UiKit.card(activity, UiKit.green())
         padCard.addView(UiKit.cardTitle(activity, "GAMEPAD & CONTROLLER TESTER", UiKit.green()))

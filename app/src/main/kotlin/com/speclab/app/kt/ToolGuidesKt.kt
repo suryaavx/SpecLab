@@ -71,10 +71,10 @@ object ToolGuidesKt {
         ),
         ToolGuide(
             "USB & Gamepad Lab",
-            "Inspects connected USB OTG peripherals (VID/PID/class), live gamepad button & analog stick axes, and USB charger power telemetry.",
-            "1. Connect a USB-C OTG drive, DAC, mouse, or Bluetooth/USB controller.\n2. Press buttons or move thumbsticks to verify zero-drift centering and trigger pressure.",
-            "• Analog Stick Center: Ideal resting X/Y values sit near 0.00 (drift > 0.10 indicates stick wear).\n• USB Class: Identifies Mass Storage, HID, Audio, or CDC serial devices.",
-            "Requires USB Host (OTG) hardware support for wired peripherals."
+            "Inspects USB-C OTG peripherals, flashes bootable Linux .ISO / raw .IMG files to USB drives via SCSI Bulk-Only Transport, flashes another Android device over OTG Fastboot, tests gamepads, and profiles USB chargers.",
+            "1. For Bootable USB OS Flash: Plug in a USB flash drive via OTG, pick a Linux .iso or raw .img, tap Grant USB Perm, verify SHA-256, and tap Flash to USB.\n2. For OTG Fastboot: Connect a second Android phone in Fastboot mode via USB-C to USB-C, tap Fastboot Info, pick a .img, enter the partition name (e.g. boot/init_boot), and tap Flash Partition.\n3. For Gamepad: Tap Start Live Capture and move sticks/triggers.",
+            "• USB Flasher: Supports hybrid Linux ISOs (Ubuntu, Debian, Kali, Fedora, Raspberry Pi OS) & raw .img files. Standard Windows 10/11 ISOs are not raw-bootable.\n• Analog Stick Center: Resting X/Y near 0.00 (>0.10 indicates drift).",
+            "Flashing erases the target USB drive or overwrites the target phone's partition—keep the USB cable steady until 100% complete. A phone cannot flash itself over USB."
         ),
         ToolGuide(
             "Storage & Hash Lab",
@@ -244,9 +244,22 @@ object ToolGuidesKt {
         scroll.addView(box)
 
         AlertDialog.Builder(activity)
-            .setTitle("${g.title} — Guide")
+            .setTitle("${g.title} Guide")
             .setView(scroll)
             .setPositiveButton("Got It", null)
+            .setNeutralButton("Copy Guide") { _, _ ->
+                val txt = "${g.title} Guide\n\nWhat It Does:\n${g.purpose}\n\nHow to Use:\n${g.howToUse}\n\nMetrics:\n${g.metrics}\n\nNotes:\n${g.notes}"
+                val cm = activity.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
+                cm?.setPrimaryClip(android.content.ClipData.newPlainText("${g.title} Guide", txt))
+                android.widget.Toast.makeText(activity, "Copied ${g.title} guide!", android.widget.Toast.LENGTH_SHORT).show()
+            }
+            .setNegativeButton("App Perms") { _, _ ->
+                try {
+                    val intent = android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
+                    intent.data = android.net.Uri.parse("package:${activity.packageName}")
+                    activity.startActivity(intent)
+                } catch (_: Throwable) {}
+            }
             .show()
     }
 }

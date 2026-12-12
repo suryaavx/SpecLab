@@ -82,7 +82,10 @@ object AdvancedTestsKt {
         netCard.addView(UiKit.cardTitle(activity, "NETWORK PING & WI-FI SIGNAL HEATMAP", UiKit.green()))
         val rssiGraph = UiKit.TelemetryGraphView(activity).apply {
             setLabels("Wi-Fi Signal %", "Stability")
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, UiKit.dp(activity, 110))
+            setUnits("%", "%")
+            setXLabels("0s", "5s", "10s")
+            setClampBounds(0f, 100f, 0f, 100f)
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, UiKit.dp(activity, 156))
         }
         netCard.addView(rssiGraph)
         val netOut = TextView(activity).apply {

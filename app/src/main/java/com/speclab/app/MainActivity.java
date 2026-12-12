@@ -36,10 +36,12 @@ import android.widget.Toast;
 import com.speclab.app.kt.AdvancedHardwareKt;
 import com.speclab.app.kt.BatteryProKt;
 import com.speclab.app.kt.DeepDeviceInfoKt;
+import com.speclab.app.kt.InfoTabsProKt;
 import com.speclab.app.kt.NfcToolsKt;
 import com.speclab.app.kt.OnboardingLangKt;
 import com.speclab.app.kt.SmartToolsKt;
 import com.speclab.app.kt.StorageLabKt;
+import com.speclab.app.kt.UsbFlashLabKt;
 import com.speclab.app.kt.UsbOtgLabKt;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
@@ -138,6 +140,11 @@ public class MainActivity extends Activity {
         super.onActivityResult(requestCode, resultCode, data);
         if (requestCode == StorageLabKt.REQ_PICK_HASH_FILE && resultCode == RESULT_OK && data != null && data.getData() != null) {
             StorageLabKt.onFilePicked(this, data.getData());
+            return;
+        }
+        if ((requestCode == UsbFlashLabKt.REQ_PICK_USB_OS_IMAGE || requestCode == UsbFlashLabKt.REQ_PICK_FASTBOOT_IMG)
+                && resultCode == RESULT_OK && data != null && data.getData() != null) {
+            UsbFlashLabKt.onImagePicked(this, requestCode, data.getData());
             return;
         }
         if (requestCode == 204 && resultCode == RESULT_OK && data != null && data.getData() != null) {
@@ -383,11 +390,13 @@ public class MainActivity extends Activity {
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             lp.rightMargin = UiKit.dp(this, 8);
             chip.setLayoutParams(lp);
+            if (sel) OnboardingLangKt.animatePillPop(chip);
             chip.setOnClickListener(v -> {
+                int dir = idx - currentInfoSub;
                 currentInfoSub = idx;
                 refreshNavBars();
                 renderInfoSubTab();
-                OnboardingLangKt.animateContentEntrance(contentContainer);
+                OnboardingLangKt.animateTabSlide(contentContainer, dir);
             });
             subTabBar.addView(chip);
         }
@@ -420,13 +429,14 @@ public class MainActivity extends Activity {
 
             item.addView(iconPill);
             item.setOnClickListener(v -> {
+                int dir = idx - currentTab;
                 if (currentTab == 1 && idx != 1) testsController.cleanup();
                 if (currentTab == 2 && idx != 2 && toolsController != null) toolsController.stopLiveLabs();
                 BatteryProKt.stopChargeCurve();
                 currentTab = idx;
                 refreshNavBars();
                 renderCurrentTab();
-                OnboardingLangKt.animateContentEntrance(contentContainer);
+                OnboardingLangKt.animateTabSlide(contentContainer, dir);
             });
             bottomNav.addView(item);
         }
@@ -481,6 +491,8 @@ public class MainActivity extends Activity {
             pgCard.addView(UiKit.cardTitle(this, pinnedGraph == 1 ? "PINNED: LIVE CPU GRAPH" : "PINNED: LIVE BATTERY GRAPH",
                     pinnedGraph == 1 ? accent : UiKit.green()));
             UiKit.TelemetryGraphView g = new UiKit.TelemetryGraphView(this);
+            g.setUnits("°C", "%");
+            g.setXLabels("-60s", "-30s", "Now");
             if (pinnedGraph == 1) {
                 g.setLabels("CPU Temp (" + UiKit.formatTemp(this, HardwareCollector.getCpuTempCelsius(this)) + ")",
                         "Clock (" + (int) HardwareCollector.getCpuFreqPercent() + "%)");
@@ -490,7 +502,7 @@ public class MainActivity extends Activity {
                         "Charge (" + HardwareCollector.getBatteryLevel(this) + "%)");
                 g.setHistory(batTempHist, batLvlHist);
             }
-            g.setLayoutParams(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, UiKit.dp(this, 115)));
+            g.setLayoutParams(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, UiKit.dp(this, 162)));
             pgCard.addView(g);
             contentContainer.addView(pgCard);
         }
@@ -539,10 +551,12 @@ public class MainActivity extends Activity {
         LinearLayout graphCard = UiKit.card(this, accent);
         graphCard.addView(UiKit.cardTitle(this, "LIVE CPU CLOCK & THERMAL GRAPH", accent));
         UiKit.TelemetryGraphView g = new UiKit.TelemetryGraphView(this);
+        g.setUnits("°C", "%");
+        g.setXLabels("-60s", "-30s", "Now");
         g.setLabels("CPU Temp (" + UiKit.formatTemp(this, HardwareCollector.getCpuTempCelsius(this)) + ")",
                 "Avg Clock (" + (int) HardwareCollector.getCpuFreqPercent() + "%)");
         g.setHistory(cpuTempHist, cpuFreqHist);
-        g.setLayoutParams(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, UiKit.dp(this, 130)));
+        g.setLayoutParams(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, UiKit.dp(this, 168)));
         graphCard.addView(g);
         contentContainer.addView(graphCard);
 
@@ -640,9 +654,11 @@ public class MainActivity extends Activity {
         hero.addView(gRow);
 
         UiKit.TelemetryGraphView bg = new UiKit.TelemetryGraphView(this);
+        bg.setUnits("°C", "%");
+        bg.setXLabels("-60s", "-30s", "Now");
         bg.setLabels("Bat Temp (" + UiKit.formatTemp(this, batTemp) + ")", "Charge (" + batPct + "%)");
         bg.setHistory(batTempHist, batLvlHist);
-        LinearLayout.LayoutParams bglp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, UiKit.dp(this, 110));
+        LinearLayout.LayoutParams bglp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, UiKit.dp(this, 160));
         bglp.topMargin = UiKit.dp(this, 8);
         bg.setLayoutParams(bglp);
         hero.addView(bg);
@@ -725,61 +741,13 @@ public class MainActivity extends Activity {
             case 6: renderDeviceTab(accent); break;
             case 7: addMapCard("KERNEL, SELINUX & PARTITIONS", AdvancedHardwareKt.getKernelTreblePartitions(), UiKit.green()); break;
             case 8: renderMemoryTab(accent); break;
-            case 9: {
-                Map<String, String> disp = HardwareCollector.getDisplayInfo(this);
-                LinearLayout dh = UiKit.card(this, accent);
-                dh.addView(UiKit.cardTitle(this, "PANEL HIGHLIGHTS", accent));
-                dh.addView(UiKit.buttonRow(this,
-                        UiKit.kpiTile(this, "Resolution", disp.get("Resolution") != null ? disp.get("Resolution") : "N/A", accent),
-                        UiKit.kpiTile(this, "Refresh", disp.get("Refresh Rate") != null ? disp.get("Refresh Rate") : "60 Hz", UiKit.accentSecondary(this))));
-                contentContainer.addView(dh);
-                addMapCard("DISPLAY PANEL", disp, accent);
-                break;
-            }
+            case 9: contentContainer.addView(InfoTabsProKt.buildDisplayProTab(this)); break;
             case 10: renderBatteryTab(); break;
-            case 11:
-                addMapCard("USB OTG & CHARGING PROTOCOL", AdvancedHardwareKt.getUsbAndCharging(this), UiKit.amber());
-                addMapCard("AUDIO ENGINE & HI-RES / DOLBY", AdvancedHardwareKt.getAudioCapabilities(this), UiKit.accentSecondary(this));
-                break;
-            case 12:
-                List<Sensor> sensors = HardwareCollector.getAllSensors(this);
-                LinearLayout sc = UiKit.card(this, accent);
-                sc.addView(UiKit.cardTitle(this, "SENSORS (" + sensors.size() + " DETECTED)", accent));
-                for (Sensor s : sensors) {
-                    String detail = s.getVendor() + " • " + String.format(Locale.US, "%.2f mA", s.getPower());
-                    sc.addView(UiKit.kvRow(this, s.getName(), detail));
-                }
-                contentContainer.addView(sc);
-                break;
-            case 13:
-                List<Map<String, String>> cams = HardwareCollector.getCameraInfos(this);
-                if (cams.isEmpty()) {
-                    LinearLayout empty = UiKit.card(this, UiKit.accentSecondary(this));
-                    empty.addView(UiKit.cardTitle(this, "CAMERA2 MODULES", UiKit.accentSecondary(this)));
-                    empty.addView(UiKit.kvRow(this, "Status", "No cameras accessible"));
-                    contentContainer.addView(empty);
-                } else {
-                    for (Map<String, String> cm : cams) addMapCard("CAMERA MODULE — " + cm.get("Camera ID"), cm, UiKit.accentSecondary(this));
-                }
-                break;
-            case 14: {
-                Map<String, String> net = HardwareCollector.getNetworkInfo(this);
-                LinearLayout nh = UiKit.card(this, accent);
-                nh.addView(UiKit.cardTitle(this, "CONNECTIVITY SUMMARY", accent));
-                nh.addView(UiKit.buttonRow(this,
-                        UiKit.kpiTile(this, "Active", net.get("Active Connection") != null ? net.get("Active Connection") : "Offline", UiKit.green()),
-                        UiKit.kpiTile(this, "Wi-Fi", net.get("Wi-Fi Standard") != null ? net.get("Wi-Fi Standard") : "Standard", accent)));
-                contentContainer.addView(nh);
-                addMapCard("NETWORK & RADIO", net, accent);
-                break;
-            }
-            case 15:
-                List<String[]> apps = HardwareCollector.getInstalledApps(this);
-                LinearLayout ac = UiKit.card(this, accent);
-                ac.addView(UiKit.cardTitle(this, "USER APPS (" + apps.size() + ")", accent));
-                for (String[] a : apps) ac.addView(UiKit.kvRow(this, a[0], a[2]));
-                contentContainer.addView(ac);
-                break;
+            case 11: contentContainer.addView(InfoTabsProKt.buildUsbAudioProTab(this)); break;
+            case 12: contentContainer.addView(InfoTabsProKt.buildSensorsProTab(this)); break;
+            case 13: contentContainer.addView(InfoTabsProKt.buildCameraProTab(this)); break;
+            case 14: contentContainer.addView(InfoTabsProKt.buildNetworkProTab(this)); break;
+            case 15: contentContainer.addView(InfoTabsProKt.buildAppsProTab(this)); break;
         }
     }
 
@@ -987,6 +955,12 @@ public class MainActivity extends Activity {
         // 5. PRIVACY, DATA & ABOUT
         LinearLayout legalCard = UiKit.card(this, accent);
         legalCard.addView(UiKit.cardTitle(this, "PRIVACY, DATA & ABOUT", accent));
+        boolean smoothAnim = UiKit.prefs(this).getBoolean("smooth_animations", true);
+        legalCard.addView(UiKit.settingToggleRow(this, "Smooth Animations", "GPU-layered transitions & tactile button bounce (turn off for Reduced Motion)", smoothAnim, accent, v -> {
+            UiKit.prefs(this).edit().putBoolean("smooth_animations", !smoothAnim).apply();
+            renderCurrentTab();
+        }));
+        legalCard.addView(UiKit.rowDivider(this));
         boolean safeMode = UiKit.prefs(this).getBoolean("privacy_safe_mode", false);
         legalCard.addView(UiKit.settingToggleRow(this, "Privacy Safe Mode", "Mask IP, Wi-Fi SSID, Build ID & Bootloader for screenshots", safeMode, accent, v -> {
             UiKit.prefs(this).edit().putBoolean("privacy_safe_mode", !safeMode).apply();

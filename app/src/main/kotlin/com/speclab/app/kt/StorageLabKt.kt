@@ -11,6 +11,7 @@ import android.os.Environment
 import android.os.StatFs
 import android.provider.OpenableColumns
 import android.view.View
+import android.view.ViewGroup
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -107,7 +108,7 @@ object StorageLabKt {
         val benchCard = UiKit.card(activity, UiKit.green())
         benchCard.addView(UiKit.cardTitle(activity, "UFS / FLASH STORAGE BENCHMARK", UiKit.green()))
         val benchOut = TextView(activity).apply {
-            text = "Tests real Sequential Read/Write (with fsync) and Random 4K IOPS on internal flash."
+            text = "Tests real Sequential Read/Write (with fsync), Random 4K IOPS, and plots throughput over time."
             setTextColor(UiKit.textSecondary(activity))
             textSize = 12f
             setPadding(0, 0, 0, UiKit.dp(activity, 8))
@@ -125,21 +126,47 @@ object StorageLabKt {
                 try {
                     val block = ByteArray(1024 * 1024)
                     Random(42).nextBytes(block)
+                    val writeCurve = ArrayList<Float>()
+                    val readCurve = ArrayList<Float>()
+                    val chunkStep = (sizeMb / 16).coerceAtLeast(1)
+
                     val t0 = System.nanoTime()
+                    var chunkStart = t0
+                    var chunkCount = 0
                     FileOutputStream(f).use { fos ->
-                        for (i in 0 until sizeMb) fos.write(block)
+                        for (i in 0 until sizeMb) {
+                            fos.write(block)
+                            chunkCount++
+                            if (chunkCount >= chunkStep || i == sizeMb - 1) {
+                                val dt = ((System.nanoTime() - chunkStart) / 1e9).coerceAtLeast(0.0005)
+                                writeCurve.add((chunkCount / dt).toFloat().coerceAtMost(6000f))
+                                chunkStart = System.nanoTime()
+                                chunkCount = 0
+                            }
+                        }
                         fos.fd.sync()
                     }
                     val writeSec = ((System.nanoTime() - t0) / 1e9).coerceAtLeast(0.001)
                     val seqWriteMb = sizeMb / writeSec
 
                     val t1 = System.nanoTime()
+                    chunkStart = t1
+                    chunkCount = 0
                     FileInputStream(f).use { fis ->
-                        var total = 0L
                         var n = fis.read(block)
                         while (n > 0) {
-                            total += n
+                            chunkCount++
+                            if (chunkCount >= chunkStep) {
+                                val dt = ((System.nanoTime() - chunkStart) / 1e9).coerceAtLeast(0.0005)
+                                readCurve.add((chunkCount / dt).toFloat().coerceAtMost(6000f))
+                                chunkStart = System.nanoTime()
+                                chunkCount = 0
+                            }
                             n = fis.read(block)
+                        }
+                        if (chunkCount > 0) {
+                            val dt = ((System.nanoTime() - chunkStart) / 1e9).coerceAtLeast(0.0005)
+                            readCurve.add((chunkCount / dt).toFloat().coerceAtMost(6000f))
                         }
                     }
                     val readSec = ((System.nanoTime() - t1) / 1e9).coerceAtLeast(0.001)
@@ -158,6 +185,7 @@ object StorageLabKt {
                     }
                     val rndSec = ((System.nanoTime() - t2) / 1e9).coerceAtLeast(0.001)
                     val rndIops = (512.0 / rndSec).toInt()
+                    val totalSec = writeSec + readSec + rndSec
 
                     val tier = when {
                         seqReadMb >= 2600 -> "UFS 4.0 Flagship Tier"
@@ -173,9 +201,70 @@ object StorageLabKt {
                             UiKit.kpiTile(activity, "Seq Read", String.format(Locale.US, "%.0f MB/s", seqReadMb), UiKit.green()),
                             UiKit.kpiTile(activity, "Seq Write", String.format(Locale.US, "%.0f MB/s", seqWriteMb), UiKit.accentPrimary(activity))
                         ))
-                        kpiBox.addView(UiKit.kvRow(activity, "Random 4K Read", "$rndIops IOPS", UiKit.amber()))
+                        kpiBox.addView(UiKit.buttonRow(activity,
+                            UiKit.kpiTile(activity, "Random 4K", "$rndIops IOPS", UiKit.amber()),
+                            UiKit.kpiTile(activity, "Total Time", String.format(Locale.US, "%.2f s", totalSec), UiKit.accentSecondary(activity))
+                        ))
+
+                        // Detailed Throughput vs Time Graph
+                        if (writeCurve.size >= 2 && readCurve.size >= 2) {
+                            val peakMb = maxOf(
+                                writeCurve.maxOrNull() ?: 500f,
+                                readCurve.maxOrNull() ?: 500f,
+                                200f
+                            ) * 1.15f
+                            val g = UiKit.TelemetryGraphView(activity).apply {
+                                setLabels(
+                                    String.format(Locale.US, "Write (%.0f MB/s)", seqWriteMb),
+                                    String.format(Locale.US, "Read (%.0f MB/s)", seqReadMb)
+                                )
+                                setUnits(" MB/s", " MB/s")
+                                setClampBounds(0f, peakMb, 0f, peakMb)
+                                setXLabels("0.0s", String.format(Locale.US, "%.2fs", totalSec / 2.0), String.format(Locale.US, "%.2fs", totalSec))
+                                setAnimateReveal(true)
+                                setHistory(writeCurve, readCurve)
+                                val lp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, UiKit.dp(activity, 168))
+                                lp.topMargin = UiKit.dp(activity, 6)
+                                lp.bottomMargin = UiKit.dp(activity, 6)
+                                layoutParams = lp
+                            }
+                            kpiBox.addView(g)
+                        }
+
+                        // Animated Stage Breakdown & Timing Bar Chart
+                        val barChart = UiKit.BenchBarChartView(activity).apply {
+                            val lp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                            lp.bottomMargin = UiKit.dp(activity, 6)
+                            layoutParams = lp
+                        }
+                        val maxSeq = maxOf(seqReadMb, seqWriteMb, 500.0).toFloat()
+                        val bars = ArrayList<UiKit.BenchBarChartView.BarItem>()
+                        bars.add(UiKit.BenchBarChartView.BarItem(
+                            "Sequential Read ($sizeMb MB)",
+                            String.format(Locale.US, "%.0f MB/s", seqReadMb),
+                            String.format(Locale.US, "%.2fs", readSec),
+                            (seqReadMb.toFloat() / maxSeq).coerceIn(0.08f, 1f),
+                            UiKit.green()
+                        ))
+                        bars.add(UiKit.BenchBarChartView.BarItem(
+                            "Sequential Write + fsync",
+                            String.format(Locale.US, "%.0f MB/s", seqWriteMb),
+                            String.format(Locale.US, "%.2fs", writeSec),
+                            (seqWriteMb.toFloat() / maxSeq).coerceIn(0.08f, 1f),
+                            UiKit.accentPrimary(activity)
+                        ))
+                        bars.add(UiKit.BenchBarChartView.BarItem(
+                            "Random 4K Read (512 ops)",
+                            "$rndIops IOPS",
+                            String.format(Locale.US, "%.2fs", rndSec),
+                            (rndIops / 45000f).coerceIn(0.08f, 1f),
+                            UiKit.amber()
+                        ))
+                        barChart.setItems(bars)
+                        kpiBox.addView(barChart)
+
                         kpiBox.addView(UiKit.kvRow(activity, "Estimated Flash Class", tier, UiKit.green()))
-                        benchOut.text = "Completed ${sizeMb} MB test (temp file cleaned)."
+                        benchOut.text = String.format(Locale.US, "Completed %d MB test in %.2fs (temp file cleaned).", sizeMb, totalSec)
                         benchOut.setTextColor(UiKit.textSecondary(activity))
                     }
                 } catch (t: Throwable) {
