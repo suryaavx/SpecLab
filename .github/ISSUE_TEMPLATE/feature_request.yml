@@ -1,0 +1,11 @@
+name: Feature Request
+description: Suggest a new diagnostic tool, spec field, or improvement
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: Feature Description
+      placeholder: Describe what you'd like added to SpecLab and how you'd use it.
+    validations:
+      required: true

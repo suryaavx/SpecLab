@@ -1,0 +1,37 @@
+name: Build SpecLab APK
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Install Android SDK 34 & Kotlin 1.9.25
+        run: |
+          mkdir -p /tmp/android-sdk/build-tools /tmp/android-sdk/platforms /tmp/dl
+          curl -fsSL -o /tmp/dl/bt.zip https://dl.google.com/android/repository/build-tools_r34-linux.zip
+          curl -fsSL -o /tmp/dl/plat.zip https://dl.google.com/android/repository/platform-34-ext12_r01.zip
+          curl -fsSL -o /tmp/dl/kotlinc.zip https://github.com/JetBrains/kotlin/releases/download/v1.9.25/kotlin-compiler-1.9.25.zip
+          unzip -q /tmp/dl/bt.zip -d /tmp/android-sdk/build-tools
+          unzip -q /tmp/dl/plat.zip -d /tmp/android-sdk/platforms
+          unzip -q /tmp/dl/kotlinc.zip -d /tmp
+          chmod +x /tmp/android-sdk/build-tools/android-14/* /tmp/kotlinc/bin/*
+
+      - name: Build & verify APK
+        env:
+          ANDROID_SDK_ROOT: /tmp/android-sdk
+          KOTLIN_HOME: /tmp/kotlinc
+        run: ./scripts/build.sh

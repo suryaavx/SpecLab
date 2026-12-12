@@ -4,10 +4,13 @@ import android.app.Activity
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.graphics.Color
+import android.graphics.Typeface
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.wifi.WifiManager
 import android.os.Build
+import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.LinearLayout
@@ -19,7 +22,11 @@ import org.json.JSONObject
 import java.io.BufferedInputStream
 import java.io.OutputStream
 import java.net.HttpURLConnection
+import java.net.Inet4Address
+import java.net.Inet6Address
+import java.net.InetAddress
 import java.net.InetSocketAddress
+import java.net.NetworkInterface
 import java.net.Socket
 import java.net.URL
 import java.text.SimpleDateFormat
@@ -29,7 +36,9 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
+import javax.net.ssl.SSLSocketFactory
 import kotlin.math.abs
+import kotlin.math.max
 import kotlin.math.min
 
 object SpeedTestKt {
@@ -37,21 +46,32 @@ object SpeedTestKt {
     private val running = AtomicBoolean(false)
     private val cancelled = AtomicBoolean(false)
 
+    // Payload profile: 0=Quick (8MB), 1=Standard (20MB), 2=Heavy (40MB)
+    private var payloadMode = 1
+
     // Latest measured values preserved across tab switches
     private var lastDownMbps = 0.0
+    private var lastPeakDownMbps = 0.0
     private var lastUpMbps = 0.0
+    private var lastPeakUpMbps = 0.0
     private var lastPingAvg = 0.0
     private var lastPingMin = 0.0
     private var lastPingMax = 0.0
+    private var lastLoadedPing = 0.0
     private var lastJitter = 0.0
     private var lastLossPct = 0.0
+    private var lastDnsMs = 0.0
+    private var lastTlsMs = 0.0
     private var lastDataMb = 0.0
     private var lastDurationSec = 0.0
     private var lastIsp = "Tap Start to detect"
+    private var lastAsn = "—"
     private var lastPublicIp = "—"
     private var lastServerLoc = "Cloudflare Global Edge"
     private var lastCfPing = "—"
     private var lastGooglePing = "—"
+    private var lastQuad9Ping = "—"
+    private var lastOpenDnsPing = "—"
     private var lastPhase = "READY"
     private var liveGaugeMbps = 0.0
     private val downCurve = ArrayList<Float>()
@@ -69,8 +89,6 @@ object SpeedTestKt {
         val red = UiKit.red()
 
         val safeMode = UiKit.prefs(activity).getBoolean("privacy_safe_mode", false)
-
-        // Dynamic container rebuilt cleanly on progress updates
         val dashContainer = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
         root.addView(dashContainer)
 
@@ -81,7 +99,39 @@ object SpeedTestKt {
             val hero = UiKit.card(activity, accent)
             hero.addView(UiKit.cardTitle(activity, "NETWORK SPEED TEST  •  $lastPhase", accent))
 
-            // Radial Gauge (scaled cleanly to 0–300 Mbps visually, or auto-scaled if > 300)
+            // Payload size selector pills
+            val modeLabels = arrayOf("Quick (8 MB)", "Standard (20 MB)", "Heavy (40 MB)")
+            val modeRow = LinearLayout(activity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                    bottomMargin = UiKit.dp(activity, 8)
+                }
+            }
+            for (mIdx in modeLabels.indices) {
+                val sel = payloadMode == mIdx
+                val pill = TextView(activity).apply {
+                    text = modeLabels[mIdx]
+                    textSize = 11f
+                    gravity = Gravity.CENTER
+                    typeface = if (sel) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+                    setTextColor(if (sel) (if (UiKit.isLight(activity)) Color.WHITE else Color.parseColor("#080C16")) else UiKit.textPrimary(activity))
+                    setPadding(UiKit.dp(activity, 8), UiKit.dp(activity, 6), UiKit.dp(activity, 8), UiKit.dp(activity, 6))
+                    background = UiKit.roundedRect(if (sel) accent else UiKit.tileColor(activity), if (sel) accent else UiKit.borderColor(activity), 12, 1, activity)
+                    layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                        if (mIdx < 2) rightMargin = UiKit.dp(activity, 6)
+                    }
+                    setOnClickListener {
+                        if (!running.get()) {
+                            payloadMode = mIdx
+                            renderDashboard()
+                        }
+                    }
+                }
+                modeRow.addView(pill)
+            }
+            hero.addView(modeRow)
+
+            // Radial Gauge
             val maxScale = when {
                 liveGaugeMbps > 500 -> 1000f
                 liveGaugeMbps > 200 -> 500f
@@ -92,7 +142,7 @@ object SpeedTestKt {
             val gaugeCol = when (lastPhase) {
                 "DOWNLOAD" -> accent
                 "UPLOAD" -> green
-                "PING & JITTER" -> amber
+                "PING & JITTER", "DNS & TLS" -> amber
                 else -> accent
             }
             val gaugeVal = String.format(Locale.US, "%.1f", liveGaugeMbps)
@@ -109,7 +159,6 @@ object SpeedTestKt {
                         String.format(Locale.US, "Upload (%.1f Mbps)", lastUpMbps),
                         String.format(Locale.US, "Download (%.1f Mbps)", lastDownMbps)
                     )
-                    // Normalize to 0–100% of max observed for crisp visual plotting
                     val peak = maxOf(
                         downCurve.maxOrNull() ?: 10f,
                         upCurve.maxOrNull() ?: 10f,
@@ -129,7 +178,8 @@ object SpeedTestKt {
                 UiKit.kpiTile(activity, "Upload", String.format(Locale.US, "%.1f Mbps", lastUpMbps), green)
             ))
             hero.addView(UiKit.buttonRow(activity,
-                UiKit.kpiTile(activity, "Ping (Avg)", String.format(Locale.US, "%.1f ms", lastPingAvg),
+                UiKit.kpiTile(activity, "Idle / Loaded Ping",
+                    if (lastPingAvg > 0) String.format(Locale.US, "%.0f / %.0f ms", lastPingAvg, if (lastLoadedPing > 0) lastLoadedPing else lastPingAvg) else "—",
                     if (lastPingAvg in 0.1..45.0) green else if (lastPingAvg <= 90.0) amber else red),
                 UiKit.kpiTile(activity, "Jitter / Loss",
                     String.format(Locale.US, "%.1f ms • %.0f%%", lastJitter, lastLossPct),
@@ -159,21 +209,35 @@ object SpeedTestKt {
             ))
             dashContainer.addView(hero)
 
-            // 2. Detailed Metrics & Quality Grades Card
+            // 2. Detailed Metrics, Bufferbloat & Transfer ETA Card
             val detCard = UiKit.card(activity, sec)
-            detCard.addView(UiKit.cardTitle(activity, "DETAILED THROUGHPUT & QUALITY GRADES", sec))
-            detCard.addView(UiKit.kvRow(activity, "Download Speed",
-                String.format(Locale.US, "%.2f Mbps (%.2f MB/s)", lastDownMbps, lastDownMbps / 8.0), accent))
-            detCard.addView(UiKit.kvRow(activity, "Upload Speed",
-                String.format(Locale.US, "%.2f Mbps (%.2f MB/s)", lastUpMbps, lastUpMbps / 8.0), green))
-            detCard.addView(UiKit.kvRow(activity, "Ping Min / Avg / Max",
+            detCard.addView(UiKit.cardTitle(activity, "THROUGHPUT, BUFFERBLOAT & TRANSFER ETA", sec))
+            detCard.addView(UiKit.kvRow(activity, "Download (Avg / Peak)",
+                String.format(Locale.US, "%.2f / %.2f Mbps (%.2f MB/s)", lastDownMbps, lastPeakDownMbps, lastDownMbps / 8.0), accent))
+            detCard.addView(UiKit.kvRow(activity, "Upload (Avg / Peak)",
+                String.format(Locale.US, "%.2f / %.2f Mbps (%.2f MB/s)", lastUpMbps, lastPeakUpMbps, lastUpMbps / 8.0), green))
+            detCard.addView(UiKit.kvRow(activity, "Idle Ping (Min/Avg/Max)",
                 if (lastPingAvg > 0) String.format(Locale.US, "%.1f / %.1f / %.1f ms", lastPingMin, lastPingAvg, lastPingMax) else "—"))
+
+            val bloatDelta = if (lastLoadedPing > 0 && lastPingAvg > 0) max(0.0, lastLoadedPing - lastPingAvg) else -1.0
+            val bloatGrade = when {
+                bloatDelta < 0 -> Pair("Run test to measure", UiKit.textSecondary(activity))
+                bloatDelta <= 10.0 -> Pair(String.format(Locale.US, "Grade A+ (+%.0f ms)", bloatDelta), green)
+                bloatDelta <= 30.0 -> Pair(String.format(Locale.US, "Grade A (+%.0f ms)", bloatDelta), green)
+                bloatDelta <= 65.0 -> Pair(String.format(Locale.US, "Grade B (+%.0f ms)", bloatDelta), amber)
+                bloatDelta <= 120.0 -> Pair(String.format(Locale.US, "Grade C (+%.0f ms)", bloatDelta), amber)
+                else -> Pair(String.format(Locale.US, "Grade D (+%.0f ms)", bloatDelta), red)
+            }
+            detCard.addView(UiKit.kvRow(activity, "Loaded Latency (Bloat)", bloatGrade.first, bloatGrade.second))
+            detCard.addView(UiKit.kvRow(activity, "DNS / TLS Handshake",
+                if (lastDnsMs > 0 || lastTlsMs > 0) String.format(Locale.US, "%.1f ms DNS  •  %.1f ms TLS", lastDnsMs, lastTlsMs) else "—"))
             detCard.addView(UiKit.kvRow(activity, "Jitter / Packet Loss",
                 if (lastPingAvg > 0) String.format(Locale.US, "%.2f ms  •  %.1f%% loss", lastJitter, lastLossPct) else "—"))
+            detCard.addView(UiKit.kvRow(activity, "1 GB Download ETA", formatEta(lastDownMbps)))
+            detCard.addView(UiKit.kvRow(activity, "1 GB Upload ETA", formatEta(lastUpMbps)))
             detCard.addView(UiKit.kvRow(activity, "Data Used / Duration",
                 if (lastDataMb > 0) String.format(Locale.US, "%.2f MB  •  %.1f s", lastDataMb, lastDurationSec) else "—"))
 
-            // Real-world experience ratings
             val streamGrade = when {
                 lastDownMbps >= 50 -> Pair("4K HDR / 8K Ready", green)
                 lastDownMbps >= 25 -> Pair("4K UHD Ready", green)
@@ -198,15 +262,19 @@ object SpeedTestKt {
             detCard.addView(UiKit.kvRow(activity, "Video Conferencing", callGrade.first, callGrade.second))
             dashContainer.addView(detCard)
 
-            // 3. Connection, ISP & Multi-Server Latency Card
+            // 3. Connection, ISP & Multi-DNS Latency Matrix Card
             val netCard = UiKit.card(activity, accent)
-            netCard.addView(UiKit.cardTitle(activity, "CONNECTION, ISP & SERVER PROBES", accent))
+            netCard.addView(UiKit.cardTitle(activity, "CONNECTION, ISP & MULTI-DNS MATRIX", accent))
+            val (localIp, hasIpv6) = getLocalIpInfo()
             netCard.addView(UiKit.kvRow(activity, "Active Network", getActiveNetworkSummary(activity), accent))
-            netCard.addView(UiKit.kvRow(activity, "ISP / Organization", lastIsp))
+            netCard.addView(UiKit.kvRow(activity, "Local IPv4 / IPv6", "${if (safeMode) "••••••" else localIp}  •  IPv6 ${if (hasIpv6) "Active" else "None"}"))
+            netCard.addView(UiKit.kvRow(activity, "ISP / ASN", "$lastIsp ($lastAsn)"))
             netCard.addView(UiKit.kvRow(activity, "Public IP", if (safeMode && lastPublicIp != "—") "•••••• (Hidden)" else lastPublicIp))
             netCard.addView(UiKit.kvRow(activity, "Test Server Edge", lastServerLoc))
             netCard.addView(UiKit.kvRow(activity, "Cloudflare (1.1.1.1)", lastCfPing, green))
             netCard.addView(UiKit.kvRow(activity, "Google DNS (8.8.8.8)", lastGooglePing, accent))
+            netCard.addView(UiKit.kvRow(activity, "Quad9 (9.9.9.9)", lastQuad9Ping, sec))
+            netCard.addView(UiKit.kvRow(activity, "OpenDNS (208.67.222.222)", lastOpenDnsPing))
             dashContainer.addView(netCard)
 
             // 4. Speed Test History Card
@@ -244,28 +312,36 @@ object SpeedTestKt {
         downCurve.clear()
         upCurve.clear()
         lastDownMbps = 0.0
+        lastPeakDownMbps = 0.0
         lastUpMbps = 0.0
+        lastPeakUpMbps = 0.0
         lastPingAvg = 0.0
         lastPingMin = 0.0
         lastPingMax = 0.0
+        lastLoadedPing = 0.0
         lastJitter = 0.0
         lastLossPct = 0.0
+        lastDnsMs = 0.0
+        lastTlsMs = 0.0
         lastDataMb = 0.0
         liveGaugeMbps = 0.0
-        lastPhase = "INITIALIZING..."
+        lastPhase = "DNS & TLS"
         onUpdate()
 
         Thread {
             val tStartAll = System.nanoTime()
             var totalBytes = 0L
             try {
-                // Step 0: Detect ISP / Public IP + Cloudflare/Google DNS TCP ping
+                // Step 0: DNS lookup, TLS handshake, ISP info & 4-way DNS TCP ping
+                measureDnsAndTls()
                 fetchIspInfo()
                 lastCfPing = tcpPing("1.1.1.1", 443)
                 lastGooglePing = tcpPing("8.8.8.8", 443)
+                lastQuad9Ping = tcpPing("9.9.9.9", 443)
+                lastOpenDnsPing = tcpPing("208.67.222.222", 443)
                 onUpdate()
 
-                // Step 1: Ping, Jitter & Packet Loss (8 probes)
+                // Step 1: Idle Ping, Jitter & Packet Loss (8 probes)
                 if (!cancelled.get()) {
                     lastPhase = "PING & JITTER"
                     onUpdate()
@@ -289,31 +365,54 @@ object SpeedTestKt {
                     }
                 }
 
-                // Step 2: Multi-stream Download Speed Test (~5.5 seconds)
+                // Step 2: Multi-stream Download Speed Test + Loaded Latency (Bufferbloat) probe
                 if (!cancelled.get()) {
                     lastPhase = "DOWNLOAD"
                     onUpdate()
                     val dlBytes = AtomicLong(0L)
                     val dlStart = System.nanoTime()
                     val streams = 3
-                    val pool = Executors.newFixedThreadPool(streams)
+                    val pool = Executors.newFixedThreadPool(streams + 1)
                     val latch = CountDownLatch(streams)
                     val dlDone = AtomicBoolean(false)
 
-                    val urls = arrayOf(
-                        "https://speed.cloudflare.com/__down?bytes=25000000",
-                        "https://speed.cloudflare.com/__down?bytes=25000000",
-                        "https://speed.cloudflare.com/__down?bytes=15000000"
-                    )
+                    val perStreamBytes = when (payloadMode) {
+                        0 -> 4_000_000
+                        2 -> 25_000_000
+                        else -> 12_000_000
+                    }
+                    val maxDlSec = when (payloadMode) {
+                        0 -> 3.8
+                        2 -> 8.0
+                        else -> 5.5
+                    }
+
+                    // Background loaded-latency probe for bufferbloat
+                    val loadedRtts = ArrayList<Double>()
+                    pool.execute {
+                        Thread.sleep(700)
+                        for (p in 0 until 4) {
+                            if (cancelled.get() || dlDone.get()) break
+                            val r = httpPing("https://speed.cloudflare.com/__down?bytes=0")
+                            if (r != null) {
+                                synchronized(loadedRtts) {
+                                    loadedRtts.add(r)
+                                    lastLoadedPing = loadedRtts.average()
+                                }
+                            }
+                            Thread.sleep(500)
+                        }
+                    }
+
                     for (s in 0 until streams) {
                         pool.execute {
                             try {
-                                val conn = (URL(urls[s]).openConnection() as HttpURLConnection).apply {
+                                val conn = (URL("https://speed.cloudflare.com/__down?bytes=$perStreamBytes").openConnection() as HttpURLConnection).apply {
                                     connectTimeout = 6000
                                     readTimeout = 6000
                                     useCaches = false
                                     setRequestProperty("Cache-Control", "no-cache")
-                                    setRequestProperty("User-Agent", "SpecLab-SpeedTest/1.0")
+                                    setRequestProperty("User-Agent", "SpecLab-SpeedTest/1.2")
                                 }
                                 conn.connect()
                                 val buf = ByteArray(32768)
@@ -322,7 +421,7 @@ object SpeedTestKt {
                                         val n = ins.read(buf)
                                         if (n <= 0) break
                                         dlBytes.addAndGet(n.toLong())
-                                        if ((System.nanoTime() - dlStart) / 1e9 > 5.5) break
+                                        if ((System.nanoTime() - dlStart) / 1e9 > maxDlSec) break
                                     }
                                 }
                                 conn.disconnect()
@@ -333,7 +432,6 @@ object SpeedTestKt {
                         }
                     }
 
-                    // Sample instantaneous throughput every 220ms
                     var prevBytes = 0L
                     var prevTime = dlStart
                     while (latch.count > 0 && !cancelled.get()) {
@@ -346,26 +444,29 @@ object SpeedTestKt {
                             val instMbps = ((curBytes - prevBytes) * 8.0) / (dt * 1_000_000.0)
                             val avgMbps = (curBytes * 8.0) / (totalDt.coerceAtLeast(0.1) * 1_000_000.0)
                             liveGaugeMbps = if (instMbps > 0.1) instMbps else avgMbps
+                            lastPeakDownMbps = max(lastPeakDownMbps, liveGaugeMbps)
                             lastDownMbps = avgMbps
                             downCurve.add(liveGaugeMbps.toFloat())
                             onUpdate()
                         }
                         prevBytes = curBytes
                         prevTime = now
-                        if (totalDt > 5.8) {
+                        if (totalDt > maxDlSec + 0.3) {
                             dlDone.set(true)
                             break
                         }
                     }
+                    dlDone.set(true)
                     pool.shutdownNow()
                     totalBytes += dlBytes.get()
                     val finalDt = ((System.nanoTime() - dlStart) / 1e9).coerceAtLeast(0.2)
                     lastDownMbps = (dlBytes.get() * 8.0) / (finalDt * 1_000_000.0)
+                    lastPeakDownMbps = max(lastPeakDownMbps, lastDownMbps)
                     liveGaugeMbps = lastDownMbps
                     onUpdate()
                 }
 
-                // Step 3: Upload Speed Test (~4.5 seconds)
+                // Step 3: Upload Speed Test
                 if (!cancelled.get()) {
                     lastPhase = "UPLOAD"
                     onUpdate()
@@ -374,9 +475,14 @@ object SpeedTestKt {
                     val chunk = ByteArray(16384) { (it * 31 and 0xFF).toByte() }
                     var prevBytes = 0L
                     var prevTime = upStart
+                    val maxUpSec = when (payloadMode) {
+                        0 -> 3.0
+                        2 -> 6.5
+                        else -> 4.5
+                    }
 
-                    while (!cancelled.get() && (System.nanoTime() - upStart) / 1e9 < 4.5) {
-                        val batchSize = 512 * 1024 // 512 KB per POST
+                    while (!cancelled.get() && (System.nanoTime() - upStart) / 1e9 < maxUpSec) {
+                        val batchSize = 512 * 1024
                         try {
                             val conn = (URL("https://speed.cloudflare.com/__up").openConnection() as HttpURLConnection).apply {
                                 requestMethod = "POST"
@@ -385,7 +491,7 @@ object SpeedTestKt {
                                 readTimeout = 5000
                                 setFixedLengthStreamingMode(batchSize)
                                 setRequestProperty("Content-Type", "application/octet-stream")
-                                setRequestProperty("User-Agent", "SpecLab-SpeedTest/1.0")
+                                setRequestProperty("User-Agent", "SpecLab-SpeedTest/1.2")
                             }
                             var sent = 0
                             conn.outputStream.use { os: OutputStream ->
@@ -402,6 +508,7 @@ object SpeedTestKt {
                                         val inst = ((cur - prevBytes) * 8.0) / (dt * 1_000_000.0)
                                         lastUpMbps = (cur * 8.0) / (totalDt * 1_000_000.0)
                                         liveGaugeMbps = if (inst > 0.1) inst else lastUpMbps
+                                        lastPeakUpMbps = max(lastPeakUpMbps, liveGaugeMbps)
                                         upCurve.add(liveGaugeMbps.toFloat())
                                         prevBytes = cur
                                         prevTime = now
@@ -419,6 +526,7 @@ object SpeedTestKt {
                     totalBytes += upBytes.get()
                     val finalUpDt = ((System.nanoTime() - upStart) / 1e9).coerceAtLeast(0.2)
                     lastUpMbps = (upBytes.get() * 8.0) / (finalUpDt * 1_000_000.0)
+                    lastPeakUpMbps = max(lastPeakUpMbps, lastUpMbps)
                     liveGaugeMbps = lastDownMbps
                 }
 
@@ -435,6 +543,55 @@ object SpeedTestKt {
                 onUpdate()
             }
         }.start()
+    }
+
+    private fun measureDnsAndTls() {
+        try {
+            val t0 = System.nanoTime()
+            val addr = InetAddress.getByName("speed.cloudflare.com")
+            lastDnsMs = (System.nanoTime() - t0) / 1e6
+
+            val t1 = System.nanoTime()
+            val factory = SSLSocketFactory.getDefault()
+            (factory.createSocket() as javax.net.ssl.SSLSocket).use { ssl ->
+                ssl.connect(InetSocketAddress(addr, 443), 3000)
+                ssl.soTimeout = 3000
+                ssl.startHandshake()
+            }
+            lastTlsMs = (System.nanoTime() - t1) / 1e6
+        } catch (_: Exception) {}
+    }
+
+    private fun formatEta(mbps: Double): String {
+        if (mbps <= 0.05) return "—"
+        val secs = (1024.0 * 8.0) / mbps
+        return when {
+            secs < 60 -> String.format(Locale.US, "~%.0f sec", secs)
+            secs < 3600 -> String.format(Locale.US, "~%.1f min", secs / 60.0)
+            else -> String.format(Locale.US, "~%.1f hr", secs / 3600.0)
+        }
+    }
+
+    private fun getLocalIpInfo(): Pair<String, Boolean> {
+        var v4 = "Unavailable"
+        var hasV6 = false
+        try {
+            val ifaces = NetworkInterface.getNetworkInterfaces()
+            while (ifaces.hasMoreElements()) {
+                val nif = ifaces.nextElement()
+                if (!nif.isUp || nif.isLoopback) continue
+                val addrs = nif.inetAddresses
+                while (addrs.hasMoreElements()) {
+                    val a = addrs.nextElement()
+                    if (a is Inet4Address && !a.isLoopbackAddress && v4 == "Unavailable") {
+                        v4 = a.hostAddress ?: "Unavailable"
+                    } else if (a is Inet6Address && !a.isLoopbackAddress && !a.isLinkLocalAddress) {
+                        hasV6 = true
+                    }
+                }
+            }
+        } catch (_: Exception) {}
+        return Pair(v4, hasV6)
     }
 
     private fun httpPing(urlStr: String): Double? = try {
@@ -473,7 +630,9 @@ object SpeedTestKt {
                 val connObj = j.optJSONObject("connection")
                 val isp = connObj?.optString("isp", "") ?: ""
                 val org = connObj?.optString("org", "") ?: ""
+                val asn = connObj?.optInt("asn", 0) ?: 0
                 lastIsp = isp.ifEmpty { org.ifEmpty { "Detected" } }
+                lastAsn = if (asn > 0) "AS$asn" else "—"
                 val city = j.optString("city", "")
                 val country = j.optString("country_code", "")
                 if (city.isNotEmpty()) lastServerLoc = "Cloudflare Edge ($city, $country)"
@@ -540,13 +699,15 @@ object SpeedTestKt {
             SpecLab Detailed Speed Test Report
             ==================================
             Network   : ${getActiveNetworkSummary(ctx)}
-            ISP       : $lastIsp
+            ISP / ASN : $lastIsp ($lastAsn)
             Public IP : ${if (safeMode) "Hidden (Privacy Safe Mode)" else lastPublicIp}
-            Download  : ${String.format(Locale.US, "%.2f Mbps (%.2f MB/s)", lastDownMbps, lastDownMbps / 8.0)}
-            Upload    : ${String.format(Locale.US, "%.2f Mbps (%.2f MB/s)", lastUpMbps, lastUpMbps / 8.0)}
-            Ping      : ${String.format(Locale.US, "Min %.1f / Avg %.1f / Max %.1f ms", lastPingMin, lastPingAvg, lastPingMax)}
+            Download  : ${String.format(Locale.US, "%.2f Mbps avg / %.2f Mbps peak (%.2f MB/s)", lastDownMbps, lastPeakDownMbps, lastDownMbps / 8.0)}
+            Upload    : ${String.format(Locale.US, "%.2f Mbps avg / %.2f Mbps peak (%.2f MB/s)", lastUpMbps, lastPeakUpMbps, lastUpMbps / 8.0)}
+            Idle Ping : ${String.format(Locale.US, "Min %.1f / Avg %.1f / Max %.1f ms", lastPingMin, lastPingAvg, lastPingMax)}
+            Loaded    : ${String.format(Locale.US, "%.1f ms (Bufferbloat +%.0f ms)", lastLoadedPing, max(0.0, lastLoadedPing - lastPingAvg))}
+            DNS / TLS : ${String.format(Locale.US, "%.1f ms DNS  |  %.1f ms TLS", lastDnsMs, lastTlsMs)}
             Jitter    : ${String.format(Locale.US, "%.2f ms  |  Packet Loss: %.1f%%", lastJitter, lastLossPct)}
-            1.1.1.1   : $lastCfPing  |  8.8.8.8: $lastGooglePing
+            DNS Matrix: 1.1.1.1=$lastCfPing | 8.8.8.8=$lastGooglePing | 9.9.9.9=$lastQuad9Ping | OpenDNS=$lastOpenDnsPing
             Data Used : ${String.format(Locale.US, "%.2f MB in %.1f s", lastDataMb, lastDurationSec)}
         """.trimIndent()
     }

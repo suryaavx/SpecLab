@@ -72,7 +72,7 @@ public class OverlayService extends Service {
             String temp = UiKit.formatTemp(OverlayService.this, HardwareCollector.getCpuTempCelsius(OverlayService.this));
 
             String pill = "SpecLab  |  " + currentFps + " FPS  |  " + (cpuMhz > 0 ? cpuMhz + "MHz" : "CPU") + "  |  " + temp;
-
+            
             int alarmPct = UiKit.prefs(OverlayService.this).getInt("charge_alarm_pct", 0);
             if (alarmPct > 0 && bat >= alarmPct) {
                 pill = "⚡ BATTERY " + bat + "% (TARGET " + alarmPct + "% REACHED)";

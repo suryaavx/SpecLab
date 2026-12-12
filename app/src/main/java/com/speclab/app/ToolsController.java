@@ -41,6 +41,9 @@ import com.speclab.app.kt.SpeedTestKt;
 import com.speclab.app.kt.StorageLabKt;
 import com.speclab.app.kt.ThermalStressLabKt;
 import com.speclab.app.kt.UsbOtgLabKt;
+import com.speclab.app.kt.BenchmarkSuiteKt;
+import com.speclab.app.kt.ScreenOledLabKt;
+import com.speclab.app.kt.ToolGuidesKt;
 import com.speclab.app.kt.UtilitiesV4Kt;
 
 import org.json.JSONArray;
@@ -51,6 +54,18 @@ import java.io.File;
 public class ToolsController {
     private final Activity activity;
     private int activePack = -1; // -1 = Visual 2-Column Tool Hub Grid
+    private int activeFilter = 0; // 0=All, 1=Root & System, 2=Hardware, 3=Network, 4=Utilities
+    private final String[] filterLabels = { "All (26)", "Root & System", "Hardware", "Network", "Utilities" };
+    // Category per module (1=Root & System, 2=Hardware, 3=Network, 4=Utilities)
+    private final int[] packCats = {
+        3, 2, 3, 2,
+        2, 3, 2, 2,
+        2, 1, 2, 3,
+        4, 4, 2, 1,
+        1, 4, 4, 1,
+        4, 1, 1, 4,
+        2, 4
+    };
 
     private final String[] packTitles = {
         "Speed Test", "NFC Tools", "RF & Signal", "Motion Lab",
@@ -58,16 +73,18 @@ public class ToolsController {
         "Storage & Hash", "Dev & RF Kit", "Thermal Stress", "GPS Speed & Pin",
         "Crypto & Vault", "QR & Light Lab", "Audio Lab", "Root Lab",
         "Pro System", "Offline DB", "Field Tools", "Power Tools",
-        "Smart & Buyer", "Performance", "Privacy Audit", "Utilities & Dev"
+        "Smart & Buyer", "Performance", "Privacy Audit", "Utilities & Dev",
+        "Screen & OLED Lab", "Benchmark Suite"
     };
 
     private final String[] packSubs = {
         "Mbps, Ping, Jitter & ISP", "Read, Write, Clone & Lock", "Wi-Fi, 5G Tower, LAN, GNSS", "Seismometer, G-Force, Baro",
         "Live FPS, Lenses & Color", "Wake-on-LAN, SSL & CIDR", "Widevine L1, Codecs & BT", "OTG Bus, Sticks & Charger",
         "UFS Speed, Hash & Mounts", "Hidden Menus, Logcat & RF", "CPU Throttle & Thermal Map", "Speedometer, 0-100 & Pin",
-        "StrongBox, AES-GCM & Certs", "Offline QR, Lux & Morse", "dB Meter, Eject & Tone Gen", "SU, Bootloader & Shell",
+        "StrongBox, AES-GCM & Certs", "Offline QR, Lux & Morse", "dB Meter, Eject & Tone Gen", "SU, Modules, Kernel, ADB & Tweaks",
         "Private DNS, ADB & /proc", "SoC DB, ARFCN & Hash", "Metal, Level, Loupe & QR", "APK Extractor & USB-OTG",
-        "Health Score & Buyer Mode", "Game FPS, Cache & Pin", "Security Patch & Perms", "Ruler, SOS, Export & Logs"
+        "Health Score & Buyer Mode", "Game FPS, Cache & Pin", "Security Patch & Perms", "Ruler, SOS, Export & Logs",
+        "Touch Hz, FPS & OLED Check", "CPU, Crypto & RAM Bench"
     };
 
     public ToolsController(Activity activity) {
@@ -84,6 +101,7 @@ public class ToolsController {
         ThermalStressLabKt.stopAll();
         GpsNavLabKt.stopAll();
         QrLightLabKt.stopAll();
+        ScreenOledLabKt.stopAll();
     }
 
     private Runnable lastRender = null;
@@ -138,8 +156,20 @@ public class ToolsController {
                     title.setTextSize(16f);
                     title.setTypeface(Typeface.DEFAULT_BOLD);
                     title.setTextColor(UiKit.textPrimary(activity));
-                    title.setPadding(UiKit.dp(activity, 12), 0, 0, 0);
+                    title.setPadding(UiKit.dp(activity, 12), 0, UiKit.dp(activity, 8), 0);
+                    title.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
                     hdr.addView(title);
+
+                    final int guidePackIdx = activePack;
+                    TextView guideBtn = new TextView(activity);
+                    guideBtn.setText("? Guide");
+                    guideBtn.setTextSize(12f);
+                    guideBtn.setTypeface(Typeface.DEFAULT_BOLD);
+                    guideBtn.setTextColor(acc);
+                    guideBtn.setPadding(UiKit.dp(activity, 12), UiKit.dp(activity, 7), UiKit.dp(activity, 12), UiKit.dp(activity, 7));
+                    guideBtn.setBackground(UiKit.roundedRect(UiKit.cardColor(activity), acc, 16, 1, activity));
+                    guideBtn.setOnClickListener(v -> ToolGuidesKt.showGuide(activity, guidePackIdx));
+                    hdr.addView(guideBtn);
 
                     root.addView(hdr);
 
@@ -167,10 +197,12 @@ public class ToolsController {
                         case 20: SmartToolsKt.appendSmartTools(activity, root); break;
                         case 21: root.addView(PerformanceV4Kt.buildPerformanceView(activity)); break;
                         case 22: root.addView(PrivacySecurityV4Kt.buildPrivacyView(activity)); break;
-                        default:
+                        case 23:
                             root.addView(UtilitiesV4Kt.buildUtilitiesView(activity));
                             appendOverlayExportAndDev(root);
                             break;
+                        case 24: root.addView(ScreenOledLabKt.buildScreenOledView(activity)); break;
+                        default: root.addView(BenchmarkSuiteKt.buildBenchmarkView(activity)); break;
                     }
                     if (root.getChildCount() > 1 && root.getChildAt(1) instanceof ViewGroup) {
                         OnboardingLangKt.animateContentEntrance((ViewGroup) root.getChildAt(1));
@@ -193,16 +225,49 @@ public class ToolsController {
         };
 
         TextView hubHdr = new TextView(activity);
-        hubHdr.setText("SPECLAB TOOLKIT  •  24 MODULES");
+        hubHdr.setText("SPECLAB v1.2 TOOLKIT  •  26 MODULES");
         hubHdr.setTextSize(11f);
         hubHdr.setTypeface(Typeface.DEFAULT_BOLD);
         hubHdr.setLetterSpacing(0.08f);
         hubHdr.setTextColor(UiKit.textSecondary(activity));
-        hubHdr.setPadding(UiKit.dp(activity, 4), 0, 0, UiKit.dp(activity, 10));
+        hubHdr.setPadding(UiKit.dp(activity, 4), 0, 0, UiKit.dp(activity, 8));
         root.addView(hubHdr);
 
+        android.widget.HorizontalScrollView filterScroll = new android.widget.HorizontalScrollView(activity);
+        filterScroll.setHorizontalScrollBarEnabled(false);
+        LinearLayout filterRow = new LinearLayout(activity);
+        filterRow.setOrientation(LinearLayout.HORIZONTAL);
+        filterRow.setPadding(0, 0, 0, UiKit.dp(activity, 12));
+        int accCol = UiKit.accentPrimary(activity);
+        for (int fIdx = 0; fIdx < filterLabels.length; fIdx++) {
+            final int fi = fIdx;
+            boolean sel = (activeFilter == fi);
+            TextView pill = new TextView(activity);
+            pill.setText(filterLabels[fi]);
+            pill.setTextSize(12f);
+            pill.setTypeface(sel ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
+            pill.setTextColor(sel ? (UiKit.isLight(activity) ? Color.WHITE : Color.parseColor("#080C16")) : UiKit.textPrimary(activity));
+            pill.setPadding(UiKit.dp(activity, 14), UiKit.dp(activity, 7), UiKit.dp(activity, 14), UiKit.dp(activity, 7));
+            pill.setBackground(UiKit.roundedRect(sel ? accCol : UiKit.cardColor(activity), sel ? accCol : UiKit.borderColor(activity), 16, 1, activity));
+            LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            plp.rightMargin = UiKit.dp(activity, 8);
+            pill.setLayoutParams(plp);
+            pill.setOnClickListener(v -> {
+                activeFilter = fi;
+                render.run();
+            });
+            filterRow.addView(pill);
+        }
+        filterScroll.addView(filterRow);
+        root.addView(filterScroll);
+
+        java.util.List<Integer> visible = new java.util.ArrayList<>();
+        for (int k = 0; k < packTitles.length; k++) {
+            if (activeFilter == 0 || packCats[k] == activeFilter) visible.add(k);
+        }
+
         int gap = UiKit.dp(activity, 10);
-        for (int i = 0; i < packTitles.length; i += 2) {
+        for (int i = 0; i < visible.size(); i += 2) {
             LinearLayout row = new LinearLayout(activity);
             row.setOrientation(LinearLayout.HORIZONTAL);
             LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
@@ -211,8 +276,8 @@ public class ToolsController {
             row.setLayoutParams(rlp);
 
             for (int c = 0; c < 2; c++) {
-                int idx = i + c;
-                if (idx >= packTitles.length) break;
+                if (i + c >= visible.size()) break;
+                int idx = visible.get(i + c);
                 int col = palette[idx % palette.length];
 
                 LinearLayout tile = new LinearLayout(activity);

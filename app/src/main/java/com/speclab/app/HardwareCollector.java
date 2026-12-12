@@ -120,11 +120,11 @@ public class HardwareCollector {
         map.put("Clusters", clusterStr.length() > 0 ? clusterStr.toString() : cores + " cores");
         map.put("Governor", governor.isEmpty() ? "Restricted (SELinux)" : governor);
         map.put("CPU Temp", UiKit.formatTemp(ctx, getCpuTempCelsius(ctx)));
-
+        
         return map;
     }
 
-
+    
     public static long[][] getPerCoreFreqs() {
         int cores = Runtime.getRuntime().availableProcessors();
         long[][] res = new long[cores][2];

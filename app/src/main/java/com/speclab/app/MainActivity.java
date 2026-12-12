@@ -993,7 +993,7 @@ public class MainActivity extends Activity {
             renderCurrentTab();
         }));
         legalCard.addView(UiKit.rowDivider(this));
-        legalCard.addView(UiKit.kvRow(this, "App Version", "SpecLab v1.0.0.0"));
+        legalCard.addView(UiKit.kvRow(this, "App Version", getAppVersionLabel()));
         legalCard.addView(UiKit.kvRow(this, "Package ID", getPackageName()));
         legalCard.addView(UiKit.kvRow(this, "Compatibility", "Android 5.0–15+ (API 21–34)"));
         legalCard.addView(UiKit.kvRow(this, "Updates", "In-Place Upgrade Ready", greenCol));
@@ -1007,12 +1007,68 @@ public class MainActivity extends Activity {
                         Toast.makeText(this, "Export error: " + e.getMessage(), Toast.LENGTH_SHORT).show();
                     }
                 }),
-                UiKit.neonButton(this, "Clear Cache", UiKit.amber(), v -> clearAppCache())));
+                UiKit.neonButton(this, "Clear Cache", UiKit.amber(), v -> clearAppCache()),
+                UiKit.neonButton(this, "Check Updates", greenCol, v -> checkGitHubUpdates())));
         legalCard.addView(UiKit.buttonRow(this,
                 UiKit.neonButton(this, "Privacy Policy", greenCol, v -> showPrivacyPolicy()),
                 UiKit.neonButton(this, "Onboarding", accent, v -> showOnboardingDialog()),
                 UiKit.neonButton(this, "Reset All", UiKit.red(), v -> resetAllSettings())));
         contentContainer.addView(legalCard);
+    }
+
+    private String getAppVersionLabel() {
+        try {
+            android.content.pm.PackageInfo pi = getPackageManager().getPackageInfo(getPackageName(), 0);
+            long vc = Build.VERSION.SDK_INT >= 28 ? pi.getLongVersionCode() : pi.versionCode;
+            return "SpecLab v" + pi.versionName + " (Build " + vc + ")";
+        } catch (Exception e) {
+            return "SpecLab v1.1.0.0";
+        }
+    }
+
+    private void checkGitHubUpdates() {
+        Toast.makeText(this, "Checking GitHub Releases...", Toast.LENGTH_SHORT).show();
+        new Thread(() -> {
+            try {
+                java.net.URL url = new java.net.URL("https://api.github.com/repos/suryaavx/SpecLab/releases/latest");
+                java.net.HttpURLConnection conn = (java.net.HttpURLConnection) url.openConnection();
+                conn.setRequestMethod("GET");
+                conn.setConnectTimeout(6000);
+                conn.setReadTimeout(6000);
+                conn.setRequestProperty("Accept", "application/vnd.github+json");
+                conn.setRequestProperty("User-Agent", "SpecLab-Android");
+                int code = conn.getResponseCode();
+                if (code != 200) throw new Exception("HTTP " + code);
+                java.io.BufferedReader br = new java.io.BufferedReader(new java.io.InputStreamReader(conn.getInputStream()));
+                StringBuilder sb = new StringBuilder();
+                String line;
+                while ((line = br.readLine()) != null) sb.append(line);
+                br.close();
+                org.json.JSONObject obj = new org.json.JSONObject(sb.toString());
+                String latestTag = obj.optString("tag_name", "").trim();
+                String htmlUrl = obj.optString("html_url", "https://github.com/suryaavx/SpecLab/releases");
+                String currentVer = getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
+                String cleanLatest = latestTag.startsWith("v") ? latestTag.substring(1) : latestTag;
+                boolean newer = !cleanLatest.isEmpty() && !cleanLatest.equals(currentVer);
+                liveHandler.post(() -> {
+                    AlertDialog.Builder dlg = new AlertDialog.Builder(MainActivity.this);
+                    if (newer) {
+                        dlg.setTitle("Update Available: " + latestTag)
+                           .setMessage("Installed: v" + currentVer + "\nLatest on GitHub: " + latestTag + "\n\nOpen GitHub Releases to download the latest signed APK?")
+                           .setPositiveButton("Open GitHub", (d, w) -> startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(htmlUrl))))
+                           .setNegativeButton("Later", null);
+                    } else {
+                        dlg.setTitle("SpecLab is Up to Date")
+                           .setMessage("You are running v" + currentVer + " (latest GitHub release: " + (latestTag.isEmpty() ? "v" + currentVer : latestTag) + ").")
+                           .setPositiveButton("View Releases", (d, w) -> startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(htmlUrl))))
+                           .setNegativeButton("Close", null);
+                    }
+                    dlg.show();
+                });
+            } catch (Exception e) {
+                liveHandler.post(() -> Toast.makeText(MainActivity.this, "Update check failed: " + e.getMessage(), Toast.LENGTH_LONG).show());
+            }
+        }).start();
     }
 
     private void clearAppCache() {

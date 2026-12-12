@@ -59,7 +59,10 @@ object DeepDeviceInfoKt {
         sections["OS, BUILD, SECURITY & PARTITIONS"] = collectOsSecurity(activity, safeMode)
         sections["MEMORY, ZRAM, JVM & STORAGE MOUNTS"] = collectMemoryStorage(activity)
         sections["DISPLAY, HDR & WINDOW METRICS"] = collectDisplay(activity)
+        sections["BATTERY, CHARGING & POWER SPECS"] = collectBatteryDeep(activity)
+        sections["CAMERA2 SENSORS & OPTICS"] = collectCameraDeep(activity)
         sections["RADIO, SIM, WI-FI, BT & NFC HARDWARE"] = collectRadiosAndHardware(activity)
+        sections["LIVE THERMAL ZONES SNAPSHOT"] = collectThermalZones()
         sections["INPUT DEVICES & SYSTEM ENVIRONMENT"] = collectEnvironment(activity)
 
         // Quick Action Header Card
@@ -121,6 +124,14 @@ object DeepDeviceInfoKt {
         if (gov.isNotEmpty()) m["Active Governor"] = gov
         val availGov = readSys("/sys/devices/system/cpu/cpu0/cpufreq/scaling_available_governors")
         if (availGov.isNotEmpty()) m["Available Governors"] = availGov
+        val clusters = collectCpuClusters()
+        if (clusters.isNotEmpty()) m["CPU Cluster Topology"] = clusters
+        val caches = collectCpuCaches()
+        if (caches.isNotEmpty()) m["CPU Cache Hierarchy"] = caches
+        try {
+            val pageSize = android.system.Os.sysconf(android.system.OsConstants._SC_PAGESIZE)
+            if (pageSize > 0) m["Kernel Page Size"] = "${pageSize / 1024} KB"
+        } catch (_: Throwable) {}
         return m
     }
 
@@ -326,4 +337,137 @@ object DeepDeviceInfoKt {
     }
 
     private fun gcd(a: Int, b: Int): Int = if (b == 0) a else gcd(b, a % b)
+
+    private fun collectCpuClusters(): String {
+        val counts = LinkedHashMap<Long, Int>()
+        val cores = Runtime.getRuntime().availableProcessors()
+        for (i in 0 until cores) {
+            val khz = readSys("/sys/devices/system/cpu/cpu$i/cpufreq/cpuinfo_max_freq").toLongOrNull() ?: continue
+            counts[khz] = (counts[khz] ?: 0) + 1
+        }
+        if (counts.isEmpty()) return ""
+        return counts.entries.sortedByDescending { it.key }
+            .joinToString(" + ") { (khz, cnt) -> String.format(Locale.US, "%d×%.2f GHz", cnt, khz / 1_000_000.0) }
+    }
+
+    private fun collectCpuCaches(): String {
+        val parts = ArrayList<String>()
+        for (idx in 0..4) {
+            val base = "/sys/devices/system/cpu/cpu0/cache/index$idx"
+            val size = readSys("$base/size")
+            val level = readSys("$base/level")
+            val type = readSys("$base/type")
+            if (size.isNotEmpty() && level.isNotEmpty()) {
+                val tShort = when {
+                    type.startsWith("Data", true) -> "d"
+                    type.startsWith("Instruction", true) -> "i"
+                    else -> ""
+                }
+                parts.add("L$level$tShort $size")
+            }
+        }
+        return parts.joinToString(" • ")
+    }
+
+    private fun collectBatteryDeep(ctx: Context): LinkedHashMap<String, String> {
+        val m = LinkedHashMap<String, String>()
+        try {
+            val bi = ctx.registerReceiver(null, android.content.IntentFilter(android.content.Intent.ACTION_BATTERY_CHANGED))
+            val bm = ctx.getSystemService(Context.BATTERY_SERVICE) as? android.os.BatteryManager
+            if (bi != null) {
+                val lvl = bi.getIntExtra(android.os.BatteryManager.EXTRA_LEVEL, -1)
+                val scale = bi.getIntExtra(android.os.BatteryManager.EXTRA_SCALE, 100)
+                val pct = if (lvl >= 0 && scale > 0) (lvl * 100) / scale else -1
+                val voltMv = bi.getIntExtra(android.os.BatteryManager.EXTRA_VOLTAGE, 0)
+                val tempC = bi.getIntExtra(android.os.BatteryManager.EXTRA_TEMPERATURE, 0) / 10.0
+                val tech = bi.getStringExtra(android.os.BatteryManager.EXTRA_TECHNOLOGY) ?: "Li-ion"
+                if (pct >= 0) m["Charge Level"] = "$pct%"
+                if (voltMv > 0) m["Battery Voltage"] = String.format(Locale.US, "%d mV (%.3f V)", voltMv, voltMv / 1000.0)
+                m["Battery Temp"] = String.format(Locale.US, "%.1f °C", tempC)
+                m["Chemistry"] = tech
+                if (Build.VERSION.SDK_INT >= 34) {
+                    val cycles = bi.getIntExtra("android.os.extra.CYCLE_COUNT", -1)
+                    if (cycles >= 0) m["Battery Cycle Count"] = "$cycles cycles"
+                }
+            }
+            if (bm != null) {
+                val curUa = bm.getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CURRENT_NOW)
+                val capUah = bm.getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CHARGE_COUNTER)
+                if (curUa != Int.MIN_VALUE && curUa != 0) {
+                    val ma = kotlin.math.abs(curUa) / 1000.0
+                    m["Instant Current"] = String.format(Locale.US, "%.0f mA", ma)
+                    val voltMv = ctx.registerReceiver(null, android.content.IntentFilter(android.content.Intent.ACTION_BATTERY_CHANGED))
+                        ?.getIntExtra(android.os.BatteryManager.EXTRA_VOLTAGE, 0) ?: 0
+                    if (voltMv > 0) {
+                        val watts = (ma * voltMv) / 1_000_000.0
+                        m["Live Power Draw"] = String.format(Locale.US, "%.2f W", watts)
+                    }
+                }
+                if (capUah > 0) m["Charge Counter"] = "${capUah / 1000} mAh"
+            }
+            val sysCycles = readSys("/sys/class/power_supply/battery/cycle_count")
+            if (sysCycles.isNotEmpty() && !m.containsKey("Battery Cycle Count")) {
+                m["Battery Cycle Count"] = "$sysCycles cycles"
+            }
+        } catch (_: Throwable) {}
+        return m
+    }
+
+    private fun collectCameraDeep(ctx: Context): LinkedHashMap<String, String> {
+        val m = LinkedHashMap<String, String>()
+        try {
+            val cm = ctx.getSystemService(Context.CAMERA_SERVICE) as? android.hardware.camera2.CameraManager ?: return m
+            for (id in cm.cameraIdList.take(6)) {
+                val ch = cm.getCameraCharacteristics(id)
+                val facing = when (ch.get(android.hardware.camera2.CameraCharacteristics.LENS_FACING)) {
+                    android.hardware.camera2.CameraCharacteristics.LENS_FACING_FRONT -> "Front"
+                    android.hardware.camera2.CameraCharacteristics.LENS_FACING_BACK -> "Rear"
+                    else -> "External"
+                }
+                val hwLvl = when (ch.get(android.hardware.camera2.CameraCharacteristics.INFO_SUPPORTED_HARDWARE_LEVEL)) {
+                    android.hardware.camera2.CameraCharacteristics.INFO_SUPPORTED_HARDWARE_LEVEL_3 -> "LEVEL_3"
+                    android.hardware.camera2.CameraCharacteristics.INFO_SUPPORTED_HARDWARE_LEVEL_FULL -> "FULL"
+                    android.hardware.camera2.CameraCharacteristics.INFO_SUPPORTED_HARDWARE_LEVEL_LIMITED -> "LIMITED"
+                    else -> "LEGACY"
+                }
+                val arr = ch.get(android.hardware.camera2.CameraCharacteristics.SENSOR_INFO_PIXEL_ARRAY_SIZE)
+                val mp = if (arr != null) String.format(Locale.US, "%.1f MP", (arr.width.toLong() * arr.height.toLong()) / 1_000_000.0) else "?"
+                val phys = ch.get(android.hardware.camera2.CameraCharacteristics.SENSOR_INFO_PHYSICAL_SIZE)
+                val physStr = if (phys != null) String.format(Locale.US, "%.1f×%.1fmm", phys.width, phys.height) else ""
+                val fl = ch.get(android.hardware.camera2.CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS)?.firstOrNull()
+                val ap = ch.get(android.hardware.camera2.CameraCharacteristics.LENS_INFO_AVAILABLE_APERTURES)?.firstOrNull()
+                val caps = ch.get(android.hardware.camera2.CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES) ?: IntArray(0)
+                val hasRaw = caps.contains(android.hardware.camera2.CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_RAW)
+                val oisModes = ch.get(android.hardware.camera2.CameraCharacteristics.LENS_INFO_AVAILABLE_OPTICAL_STABILIZATION) ?: IntArray(0)
+                val hasOis = oisModes.any { it != 0 }
+                val opt = listOfNotNull(
+                    fl?.let { String.format(Locale.US, "%.1fmm", it) },
+                    ap?.let { String.format(Locale.US, "f/%.1f", it) },
+                    if (physStr.isNotEmpty()) physStr else null,
+                    if (hasRaw) "RAW" else null,
+                    if (hasOis) "OIS" else null
+                ).joinToString(" • ")
+                m["Camera #$id ($facing)"] = "$mp • $hwLvl${if (opt.isNotEmpty()) " • $opt" else ""}"
+            }
+        } catch (_: Throwable) {}
+        if (m.isEmpty()) m["Camera2 API"] = "Unavailable / Restricted"
+        return m
+    }
+
+    private fun collectThermalZones(): LinkedHashMap<String, String> {
+        val m = LinkedHashMap<String, String>()
+        var added = 0
+        for (i in 0..45) {
+            if (added >= 10) break
+            val type = readSys("/sys/class/thermal/thermal_zone$i/type")
+            val raw = readSys("/sys/class/thermal/thermal_zone$i/temp").toDoubleOrNull() ?: continue
+            val c = if (raw > 1000.0) raw / 1000.0 else if (raw > 200.0) raw / 10.0 else raw
+            if (c in 5.0..120.0 && type.isNotEmpty()) {
+                m["Zone $i ($type)"] = String.format(Locale.US, "%.1f °C", c)
+                added++
+            }
+        }
+        if (m.isEmpty()) m["Thermal Sysfs"] = "Kernel Restricted (see Battery Temp)"
+        return m
+    }
 }
