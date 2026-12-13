@@ -28,6 +28,7 @@ import com.speclab.app.kt.MotionLabKt;
 import com.speclab.app.kt.NetProLabKt;
 import com.speclab.app.kt.NfcToolsKt;
 import com.speclab.app.kt.OfflineLabKt;
+import com.speclab.app.kt.AppStringsKt;
 import com.speclab.app.kt.OnboardingLangKt;
 import com.speclab.app.kt.PerformanceV4Kt;
 import com.speclab.app.kt.PowerUserKt;
@@ -42,8 +43,17 @@ import com.speclab.app.kt.StorageLabKt;
 import com.speclab.app.kt.ThermalStressLabKt;
 import com.speclab.app.kt.UsbOtgLabKt;
 import com.speclab.app.kt.BenchmarkSuiteKt;
+import com.speclab.app.kt.BenchHistoryKt;
+import com.speclab.app.kt.ChargeLoggerKt;
+import com.speclab.app.kt.FloatingHudKt;
+import com.speclab.app.kt.Gpu3DBenchKt;
+import com.speclab.app.kt.OfflineHardwareDbKt;
+import com.speclab.app.kt.StudioCalibrationKt;
+import com.speclab.app.kt.ProToolsV2Kt;
+import com.speclab.app.kt.MegaToolsV3Kt;
 import com.speclab.app.kt.ScreenOledLabKt;
 import com.speclab.app.kt.ToolGuidesKt;
+import com.speclab.app.kt.ToolIconView;
 import com.speclab.app.kt.UtilitiesV4Kt;
 
 import org.json.JSONArray;
@@ -55,7 +65,7 @@ public class ToolsController {
     private final Activity activity;
     private int activePack = -1; // -1 = Visual 2-Column Tool Hub Grid
     private int activeFilter = 0; // 0=All, 1=Root & System, 2=Hardware, 3=Network, 4=Utilities
-    private final String[] filterLabels = { "All (26)", "Root & System", "Hardware", "Network", "Utilities" };
+    private final String[] filterLabels = { "All (44)", "Root & System", "Hardware", "Network", "Utilities" };
     // Category per module (1=Root & System, 2=Hardware, 3=Network, 4=Utilities)
     private final int[] packCats = {
         3, 2, 3, 2,
@@ -64,7 +74,12 @@ public class ToolsController {
         4, 4, 2, 1,
         1, 4, 4, 1,
         4, 1, 1, 4,
-        2, 4
+        2, 4,
+        4, 2, 2,
+        2, 4, 2,
+        2, 2, 3, 3,
+        4, 3, 2, 2,
+        4, 1, 1, 3
     };
 
     private final String[] packTitles = {
@@ -74,7 +89,12 @@ public class ToolsController {
         "Crypto & Vault", "QR & Light Lab", "Audio Lab", "Root Lab",
         "Pro System", "Offline DB", "Field Tools", "Power Tools",
         "Smart & Buyer", "Performance", "Privacy Audit", "Utilities & Dev",
-        "Screen & OLED Lab", "Benchmark Suite"
+        "Screen & OLED Lab", "Benchmark Suite",
+        "Bench History & Card", "Floating Perf HUD", "Charge & Health Log",
+        "3D GPU Benchmark", "Hardware DB (65K)", "Studio Calibration",
+        "Chip & ISA Decoder", "Cache & RAM Latency", "LAN & Port Scanner", "Bluetooth & BLE Radar",
+        "PCI, BT & IANA DB", "5G/4G RF Band Atlas", "Hi-Res 48kHz DAC Lab", "4K Optical & OLED Charts",
+        "RF & Electronics Calc", "APK & Binary Hex Lab", "Kernel & Thermal Zones", "HTTPS & TLS Cert Lab"
     };
 
     private final String[] packSubs = {
@@ -84,7 +104,12 @@ public class ToolsController {
         "StrongBox, AES-GCM & Certs", "Offline QR, Lux & Morse", "dB Meter, Eject & Tone Gen", "SU, Modules, Kernel, ADB & Tweaks",
         "Private DNS, ADB & /proc", "SoC DB, ARFCN & Hash", "Metal, Level, Loupe & QR", "APK Extractor & USB-OTG",
         "Health Score & Buyer Mode", "Game FPS, Cache & Pin", "Security Patch & Perms", "Ruler, SOS, Export & Logs",
-        "Touch Hz, FPS & OLED Check", "CPU, Crypto & RAM Bench"
+        "Touch Hz, FPS & OLED Check", "CPU, Crypto & RAM Bench",
+        "Run Diff, PNG Card & CSV", "Live FPS, Temp & Watt Pill", "Charging Curve & mAh Health",
+        "OpenGL ES 2K PBR Shaders", "40K MAC OUI, 25K USB & SoC", "Lossless WAV & 4K OLED",
+        "64-Chip DB, ARMv9 ISA & Mitigations", "L1/L2/L3/DRAM Pointer-Chase ns", "/24 Subnet Hosts & TCP Ports", "BLE 5.x PHY, Coded & Paired",
+        "PCI-SIG, 12K Ports & BT SIG IDs", "n1-n261, B1-B41 & MCC-MNC", "6 Lossless 48kHz WAVs & DAC", "ISO-12233, ColorChecker & 10-Bit",
+        "Ohm, dBm, mW & FSPL Loss", "SHA-256, Magic & Hex Dump", "All Thermal Zones & /proc/mem", "TLS Cipher, Cert Expiry & TTFB"
     };
 
     public ToolsController(Activity activity) {
@@ -102,9 +127,16 @@ public class ToolsController {
         GpsNavLabKt.stopAll();
         QrLightLabKt.stopAll();
         ScreenOledLabKt.stopAll();
+        Gpu3DBenchKt.stopAll();
+        StudioCalibrationKt.stopAll();
+        MegaToolsV3Kt.stopAll();
     }
 
     private Runnable lastRender = null;
+
+    public void openPack(int packIdx) {
+        this.activePack = packIdx;
+    }
 
     public boolean handleBackPress() {
         if (activePack >= 0) {
@@ -162,7 +194,7 @@ public class ToolsController {
 
                     final int guidePackIdx = activePack;
                     TextView guideBtn = new TextView(activity);
-                    guideBtn.setText("Guide");
+                    guideBtn.setText(AppStringsKt.tr(activity, "guide"));
                     guideBtn.setTextSize(12f);
                     guideBtn.setTypeface(Typeface.DEFAULT_BOLD);
                     guideBtn.setTextColor(acc);
@@ -204,7 +236,25 @@ public class ToolsController {
                             appendOverlayExportAndDev(root);
                             break;
                         case 24: root.addView(ScreenOledLabKt.buildScreenOledView(activity)); break;
-                        default: root.addView(BenchmarkSuiteKt.buildBenchmarkView(activity)); break;
+                        case 25: root.addView(BenchmarkSuiteKt.buildBenchmarkView(activity)); break;
+                        case 26: root.addView(BenchHistoryKt.buildHistoryAndCardView(activity)); break;
+                        case 27: root.addView(FloatingHudKt.buildHudView(activity)); break;
+                        case 28: root.addView(ChargeLoggerKt.buildChargeLoggerView(activity)); break;
+                        case 29: root.addView(Gpu3DBenchKt.buildGpu3DBenchView(activity)); break;
+                        case 30: root.addView(OfflineHardwareDbKt.buildHardwareDbView(activity)); break;
+                        case 31: root.addView(StudioCalibrationKt.buildStudioCalibrationView(activity)); break;
+                        case 32: root.addView(ProToolsV2Kt.buildChipIsaDecoderView(activity)); break;
+                        case 33: root.addView(ProToolsV2Kt.buildCacheLatencyLabView(activity)); break;
+                        case 34: root.addView(ProToolsV2Kt.buildLanPortScannerView(activity)); break;
+                        case 35: root.addView(ProToolsV2Kt.buildBluetoothRadarView(activity)); break;
+                        case 36: root.addView(MegaToolsV3Kt.buildPciBtDbView(activity)); break;
+                        case 37: root.addView(MegaToolsV3Kt.buildRfBandAtlasView(activity)); break;
+                        case 38: root.addView(MegaToolsV3Kt.buildAudiophileLabView(activity)); break;
+                        case 39: root.addView(MegaToolsV3Kt.buildChartViewerView(activity)); break;
+                        case 40: root.addView(MegaToolsV3Kt.buildEngCalcView(activity)); break;
+                        case 41: root.addView(MegaToolsV3Kt.buildHexInspectorView(activity)); break;
+                        case 42: root.addView(MegaToolsV3Kt.buildKernelExplorerView(activity)); break;
+                        default: root.addView(MegaToolsV3Kt.buildHttpTlsLabView(activity)); break;
                     }
                     if (root.getChildCount() > 1 && root.getChildAt(1) instanceof ViewGroup) {
                         OnboardingLangKt.animateContentEntrance((ViewGroup) root.getChildAt(1));
@@ -227,7 +277,7 @@ public class ToolsController {
         };
 
         TextView hubHdr = new TextView(activity);
-        hubHdr.setText("SPECLAB v1.6.1 TOOLKIT  •  26 MODULES");
+        hubHdr.setText("SPECLAB 2.0 MEGA STUDIO  •  44 MODULES");
         hubHdr.setTextSize(11f);
         hubHdr.setTypeface(Typeface.DEFAULT_BOLD);
         hubHdr.setLetterSpacing(0.08f);
@@ -241,11 +291,12 @@ public class ToolsController {
         filterRow.setOrientation(LinearLayout.HORIZONTAL);
         filterRow.setPadding(0, 0, 0, UiKit.dp(activity, 12));
         int accCol = UiKit.accentPrimary(activity);
-        for (int fIdx = 0; fIdx < filterLabels.length; fIdx++) {
+        String[] locFilters = AppStringsKt.toolFilterLabels(activity);
+        for (int fIdx = 0; fIdx < locFilters.length; fIdx++) {
             final int fi = fIdx;
             boolean sel = (activeFilter == fi);
             TextView pill = new TextView(activity);
-            pill.setText(filterLabels[fi]);
+            pill.setText(locFilters[fi]);
             pill.setTextSize(12f);
             pill.setTypeface(sel ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
             pill.setTextColor(sel ? (UiKit.isLight(activity) ? Color.WHITE : Color.parseColor("#080C16")) : UiKit.textPrimary(activity));
@@ -286,18 +337,49 @@ public class ToolsController {
                 tile.setOrientation(LinearLayout.VERTICAL);
                 int pad = UiKit.dp(activity, 14);
                 tile.setPadding(pad, pad, pad, pad);
-                tile.setBackground(UiKit.roundedRect(UiKit.cardColor(activity), UiKit.borderColor(activity), 16, 1, activity));
+                tile.setBackground(UiKit.roundedRect(UiKit.cardColor(activity), UiKit.borderColor(activity), 20, 1, activity));
                 LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f);
                 if (c == 0) tlp.rightMargin = gap / 2;
                 else tlp.leftMargin = gap / 2;
                 tile.setLayoutParams(tlp);
 
-                View bar = new View(activity);
-                bar.setBackground(UiKit.roundedRect(col, col, 4, 0, activity));
-                LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(UiKit.dp(activity, 26), UiKit.dp(activity, 4));
-                blp.bottomMargin = UiKit.dp(activity, 10);
-                bar.setLayoutParams(blp);
-                tile.addView(bar);
+                LinearLayout topBadgeRow = new LinearLayout(activity);
+                topBadgeRow.setOrientation(LinearLayout.HORIZONTAL);
+                topBadgeRow.setGravity(Gravity.CENTER_VERTICAL);
+                LinearLayout.LayoutParams bRowLp = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                bRowLp.bottomMargin = UiKit.dp(activity, 10);
+                topBadgeRow.setLayoutParams(bRowLp);
+
+                int dispCol = UiKit.adaptColor(activity, col);
+                String[] catTags = { "ALL", "SYS", "HW", "NET", "UTIL" };
+                int catId = (idx < packCats.length) ? packCats[idx] : 4;
+
+                LinearLayout iconBadge = new LinearLayout(activity);
+                iconBadge.setGravity(Gravity.CENTER);
+                iconBadge.setBackground(UiKit.roundedRect(
+                        Color.argb(UiKit.isLight(activity) ? 24 : 38, Color.red(dispCol), Color.green(dispCol), Color.blue(dispCol)),
+                        Color.argb(95, Color.red(dispCol), Color.green(dispCol), Color.blue(dispCol)), 11, 1, activity));
+                iconBadge.setLayoutParams(new LinearLayout.LayoutParams(UiKit.dp(activity, 34), UiKit.dp(activity, 34)));
+                ToolIconView vecIcon = new ToolIconView(activity, idx, dispCol);
+                vecIcon.setLayoutParams(new LinearLayout.LayoutParams(UiKit.dp(activity, 20), UiKit.dp(activity, 20)));
+                iconBadge.addView(vecIcon);
+                topBadgeRow.addView(iconBadge);
+
+                View sp = new View(activity);
+                sp.setLayoutParams(new LinearLayout.LayoutParams(0, 1, 1f));
+                topBadgeRow.addView(sp);
+
+                TextView catPill = new TextView(activity);
+                catPill.setText(catTags[catId]);
+                catPill.setTextSize(9.5f);
+                catPill.setTypeface(Typeface.DEFAULT_BOLD);
+                catPill.setLetterSpacing(0.06f);
+                catPill.setTextColor(UiKit.textSecondary(activity));
+                catPill.setPadding(UiKit.dp(activity, 7), UiKit.dp(activity, 2), UiKit.dp(activity, 7), UiKit.dp(activity, 2));
+                catPill.setBackground(UiKit.roundedRect(UiKit.tileColor(activity), UiKit.borderColor(activity), 8, 1, activity));
+                topBadgeRow.addView(catPill);
+                tile.addView(topBadgeRow);
 
                 TextView tTitle = new TextView(activity);
                 tTitle.setText(packTitles[idx]);
@@ -314,7 +396,6 @@ public class ToolsController {
                 tile.addView(tSub);
 
                 final int targetIdx = idx;
-                OnboardingLangKt.attachPressBounce(tile);
                 tile.setOnClickListener(v -> {
                     activePack = targetIdx;
                     render.run();

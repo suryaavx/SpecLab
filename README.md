@@ -1,105 +1,163 @@
 # SpecLab
 
-Lightweight offline Android app for checking hardware specs, live CPU/battery stats, and 26 built-in diagnostic tools.
+**Offline hardware diagnostics and engineering studio for Android**
 
-## About the Project
+![Android](https://img.shields.io/badge/Android-5.0%2B-3DDC84?logo=android&logoColor=white)
+![Language](https://img.shields.io/badge/Java%20%2B%20Kotlin-7F52FF)
+![License](https://img.shields.io/badge/License-MIT-blue)
+![Version](https://img.shields.io/badge/Version-v2.0.0.0-0D9488)
 
-SpecLab was built to give Android users, repair technicians, and buyers a single fast tool to inspect real hardware without ads, sign-ins, or bloated SDKs. Everything is written directly against the Android SDK in Java and Kotlin with zero third-party analytics or ad libraries, keeping the signed APK around 1 MB.
+SpecLab is a privacy-focused Android suite for hardware inspection, device benchmarking, network and RF analysis, storage checks, and developer utilities. It runs locally, uses no ad or analytics SDKs, and includes offline engineering reference data and calibration assets.
 
-All readings, benchmarks, and exported reports run locally on your device.
+- **Package:** `com.speclab.app`
+- **Version:** `2.0.0.0`
+- **Build:** `43`
+- **Minimum Android:** 5.0 (API 21)
+- **Target Android:** API 34
+- **Architecture:** Java and Kotlin
 
 ## Screenshots
 
 <p align="center">
-  <img src="docs/screenshots/Screenshot_2026-12-10-14-24-46-638_com.speclab.app.jpg" alt="SpecLab overview with live CPU, RAM, battery, and system information" width="220">
-  <img src="docs/screenshots/Screenshot_2026-12-10-14-24-55-277_com.speclab.app.jpg" alt="SpecLab display, touch, and hardware component diagnostics" width="220">
+  <img src="docs/screenshots/Screenshot_2026-12-10-14-24-46-638_com.speclab.app.jpg" alt="SpecLab overview" width="220">
+  <img src="docs/screenshots/Screenshot_2026-12-10-14-24-55-277_com.speclab.app.jpg" alt="SpecLab display and hardware diagnostics" width="220">
 </p>
 <p align="center">
-  <img src="docs/screenshots/Screenshot_2026-12-10-14-24-56-969_com.speclab.app.jpg" alt="SpecLab device health score, buyer inspection, battery tracker, and sensor logger" width="220">
-  <img src="docs/screenshots/Screenshot_2026-12-10-14-24-58-808_com.speclab.app.jpg" alt="SpecLab appearance settings with themes, accent colors, and launcher icon options" width="220">
+  <img src="docs/screenshots/Screenshot_2026-12-10-14-24-56-969_com.speclab.app.jpg" alt="SpecLab health and diagnostics" width="220">
+  <img src="docs/screenshots/Screenshot_2026-12-10-14-24-58-808_com.speclab.app.jpg" alt="SpecLab appearance settings" width="220">
 </p>
 
-## Download
+## What's in v2.0.0.0
 
-Get the latest signed APK from the [Releases](https://github.com/suryaavx/SpecLab/releases) page.
+### Studio experience
 
-- **Package ID:** `com.speclab.app`
-- **Version:** `1.6.1.0` (`versionCode: 33`)
-- **Minimum Android:** Android 5.0+ (API 21, target SDK 34)
-- **Signer SHA-256:** `4fbc65a5ad1892e63584f4161edfcc918c0a0a820a10cfb92cec413138d10f21`
+- Warm **Studio Paper** and dark **Obsidian Studio** themes, with AMOLED and Midnight options
+- Emerald-teal and warm-coral accents
+- 22 dp cards, capsule actions, docked navigation, and alternate launcher icons
+- Eight interface languages, including Arabic with automatic RTL layout
+- 44 tool modules with unique icons and in-app guides
 
-## What's Inside
+### Hardware and diagnostics
 
-- **Live Telemetry & Auto-Scaled Graphs:** Per-core CPU frequencies, expanded SoC thermal zones, RAM usage, battery temperature, and a live Watts + Temperature charging curve.
-- **Deep Hardware Specs & Export:** CPU cluster topology, L1–L3 caches, 4 KB/16 KB kernel page size, GPU/Vulkan/OpenGL ES, Widevine DRM/codecs, Camera2 sensor optics (RAW/OIS/focal length), Battery cycle count & power draw, Dual-SIM 5G/LTE radio info, and exportable PDF/TXT/JSON reports.
-- **Interactive Hardware Tests:** Dead-pixel check, multi-touch test, speakers, microphone, vibration, flashlight, sensors, and biometrics.
-- **26 Built-in Tool Modules (with `Guide` on every tool):**
-  - *Core & Hardware:* **Screen & OLED Lab** (edge-to-edge 1%–75% gray uniformity, RGB/dead-pixel, color banding, sharpness grid, pixel refresher, white point split, live touch sampling Hz & multi-touch, Choreographer FPS meter), **Benchmark Suite** (offline CPU/Crypto/RAM benchmark with thermal delta), Motion Lab, Display & Cam, Media & DRM, USB & Gamepad, Storage & Hash, Thermal Stress, Audio Lab, NFC Tools.
-  - *Network & RF:* **Upgraded Speed Test** (Quick/Standard/Heavy payloads, peak Mbps, loaded-latency Bufferbloat grade, DNS & TLS handshake timing, 1 GB transfer ETAs, IPv6 & 4-way DNS latency matrix), RF & Signal, Net & WoL, GPS Speed & Pin.
-  - *Root & System:* **Root Lab** (Magisk/KernelSU/APatch & module inspector, SELinux Enforcing/Permissive toggle, Soft Reboot/SystemUI/Recovery/Fastboot/EDL power menu, CPU governor, RAM cache drop, TCP BBR, 120 Hz lock, charging pause, Wireless ADB, boot/init_boot partition backup, live `getprop` search, shell console, and app freezer), Dev & RF Kit, Pro System, Power Tools, Performance, Privacy Audit.
-  - *Utilities:* Crypto & Vault, QR & Light Lab, Offline DB, Field Tools, Smart & Buyer Mode, Utilities & Dev.
-- **First-Launch Setup & Languages:** Full-screen onboarding with 8 languages (English, தமிழ், हिन्दी, Español, Français, Deutsch, 日本語, العربية), searchable list of all countries with automatic regional privacy framework mapping, explicit Terms & Conditions, and opt-in App Permissions.
-- **Appearance & Updates:** Clean Light mode by default, Dark/AMOLED themes, accent colors, text scaling, alternate launcher icons, and a manual **Check Updates** button in Settings.
+- CPU, RAM, GPU, battery, thermal, storage, camera, media, and sensor inspection
+- 3D GPU benchmark, frame pacing, thermal stress, and benchmark history
+- OLED/display charts, audio calibration, NFC, USB OTG, gamepad, and motion tools
+- Screen, touch, microphone, speaker, flashlight, vibration, and biometric tests
 
-## Permissions Explained
+### Network and RF
 
-SpecLab works without granting every permission. Runtime permissions are strictly opt-in—you only need to allow the ones for the hardware tests you want to use:
+- Speed test, Wi-Fi and cellular RF analysis, GNSS skyplot, and GPS tools
+- LAN discovery, TCP port scanning, Wake-on-LAN, DNS, TLS certificate, and Bluetooth LE tools
+- 4G/5G band, MCC/MNC, IANA port, and hardware registry lookups
 
-| Permission | Why it's used | Required? |
-| --- | --- | --- |
-| **Location (`ACCESS_FINE_LOCATION`, `ACCESS_COARSE_LOCATION`)** | GPS speedometer/skyplot, Wi-Fi channel scanning, and 5G/LTE cell tower details (required by Android OS for radio scans) | Optional |
-| **Nearby Wi-Fi (`NEARBY_WIFI_DEVICES`, `ACCESS_WIFI_STATE`, `CHANGE_WIFI_STATE`)** | Wi-Fi 6/7 channel analyzer and local network/Wake-on-LAN tools | Optional |
-| **Bluetooth (`BLUETOOTH_SCAN`, `BLUETOOTH_CONNECT`)** | BLE device and beacon scanner | Optional |
-| **Phone State (`READ_PHONE_STATE`)** | Dual-SIM 5G NSA/SA, LTE band, and live signal dBm readings | Optional |
-| **Camera (`CAMERA`)** | Camera sensor/lens inspector, loupe, flashlight/Morse test, and QR scanner | Optional |
-| **Microphone (`RECORD_AUDIO`)** | Live dB sound level meter and audio frequency spectrum | Optional |
-| **Motion (`ACTIVITY_RECOGNITION`)** | Hardware step counter in Motion Lab | Optional |
-| **Notifications (`POST_NOTIFICATIONS`)** | Live telemetry monitor and battery charge-limit alerts | Optional |
-| **Display Over Other Apps (`SYSTEM_ALERT_WINDOW`)** | Optional floating FPS/CPU/temp overlay | Optional |
-| **Installed Apps (`QUERY_ALL_PACKAGES`)** | Apps inspector and local Privacy Audit permission scanner | Standard |
-| **Internet (`INTERNET`, `ACCESS_NETWORK_STATE`)** | Used only when you manually run Speed Test, DNS/Ping, Wake-on-LAN, or Check Updates | Standard |
-| **NFC, Biometrics & Vibrate (`NFC`, `USE_BIOMETRIC`, `VIBRATE`)** | NFC tag reader/writer, fingerprint/biometric check, and haptic test | Standard |
+### Offline references
 
-## Privacy & Safety Notes
+The app packages approximately 54 MB of local assets:
 
-- **100% Local Processing:** No user accounts, no cloud sync, no ad SDKs, and no background data collection. See [docs/PRIVACY.md](docs/PRIVACY.md) for full regional disclosures (EU/EEA/UK GDPR, India DPDP Act, US CCPA/CPRA, and Rest of the World).
-- **Stress & Root Tools:** Thermal/CPU stress tests generate heat and drain battery—stop if the phone gets warm. Optional Root/SU actions require confirmation and are used at your own discretion.
+- MAC OUI, USB vendor/product, PCI-SIG, IANA port, Bluetooth SIG, and MCC/MNC databases
+- A 64-chip SoC catalog
+- 10 lossless 48 kHz PCM calibration tracks
+- Six optical and OLED test charts
+- 2K PBR textures for the 3D GPU benchmark
 
-## Build from Source
+### Privacy and updates
 
-SpecLab builds directly with the Android SDK and `kotlinc` (no Gradle wrapper needed).
+- All diagnostics and reports run locally
+- No ad or analytics SDK
+- Optional GitHub release checks with cached fallback
+- APK and ZIP release support with integrity and signature checks
+- Installation resumes after Android 8+ install permissions are granted
 
-**Requirements:** Android SDK 34, Android Build-Tools 34, JDK 17+, Kotlin 1.9+, and Python 3.
+## Module groups
+
+| Category | Modules |
+| --- | --- |
+| **Hardware & silicon** | Chip/ISA, cache/RAM, 3D GPU, OLED, optical charts, camera, media/DRM, audio/DAC, motion, thermal, storage, USB OTG, NFC, and electronics tools |
+| **Network & RF** | Speed test, Wi-Fi/cellular/GNSS, band atlas, LAN scanner, Bluetooth/BLE, Wake-on-LAN, TLS, and GPS tools |
+| **System & developer** | Root/APK manager, system properties, ADB, logcat, kernel/thermal zones, power controls, privacy audit, and floating performance HUD |
+| **Offline utilities** | Hardware registries, crypto/StrongBox, QR/light, field tools, health/buyer mode, and general developer utilities |
+
+## Installation
+
+Download the latest release from [GitHub Releases](https://github.com/suryaavx/SpecLab/releases).
+
+1. Download `SpecLab-v2.0.0.0.apk`, or extract the APK from `SpecLab-v2.0.0.0-APK.zip`.
+2. On Android, enable **Install unknown apps** for the app used to open the APK.
+3. Open the APK and complete installation.
+
+To verify the release APK:
+
+```bash
+apksigner verify --print-certs SpecLab-v2.0.0.0.apk
+```
+
+Release certificate SHA-256:
+
+```text
+4fbc65a5ad1892e63584f4161edfcc918c0a0a820a10cfb92cec413138d10f21
+```
+
+## Permissions
+
+Permissions are requested only for features that need them. Granting a permission does not enable background collection or cloud uploads.
+
+| Permission group | Used for |
+| --- | --- |
+| Location, Wi-Fi, Bluetooth | RF scans, Wi-Fi channels, BLE discovery, GPS, and network tools |
+| Phone state | Mobile signal, SIM, network, and radio details |
+| Camera, microphone | Camera/lens inspection, loupe, audio level, and QR/light tools |
+| NFC | NFC tag inspection and record operations |
+| Activity recognition | Motion and step tools |
+| Notifications, overlay | Monitoring, alerts, and the optional floating HUD |
+| Installed apps | App and APK inspection |
+| Internet/network state | Manual network tests and release updates |
+| Install packages | Optional in-app APK installation |
+
+## Building from source
+
+### Requirements
+
+- Android SDK Platform 34
+- Android Build Tools 34
+- JDK 17
+- Kotlin 1.9.25
+- Python 3
+
+Set the SDK and Kotlin locations, then run the standalone build script:
 
 ```bash
 export ANDROID_SDK_ROOT=/path/to/android-sdk
 export KOTLIN_HOME=/path/to/kotlinc
+chmod +x scripts/build.sh
 ./scripts/build.sh
 ```
 
-## Project Structure
+The script creates `SpecLab-v2.0.0.0.apk` in the repository root. If no signing keystore is present, it produces an unsigned aligned APK.
+
+To build through GitHub Actions, see [`.github/workflows/build.yml`](.github/workflows/build.yml). The standalone script is [`scripts/build.sh`](scripts/build.sh).
+
+## Project layout
 
 ```text
 SpecLab/
-├── .github/
-│   ├── ISSUE_TEMPLATE/         # Bug report & feature request forms
-│   └── workflows/build.yml     # GitHub Actions CI build
 ├── app/src/main/
-│   ├── AndroidManifest.xml     # App components, permissions, widgets & tiles
-│   ├── java/com/speclab/app/   # Java core UI, collectors, tests & tool hub
-│   ├── kotlin/com/speclab/app/kt/ # 35 Kotlin diagnostic & utility modules
-│   └── res/                    # Layouts, adaptive icons, styles & XML configs
+│   ├── assets/                 # Offline databases and calibration assets
+│   ├── java/com/speclab/app/   # Java UI, collection, and core components
+│   ├── kotlin/com/speclab/app/ # Kotlin diagnostics and tool modules
+│   └── AndroidManifest.xml
 ├── docs/
-│   ├── CHANGELOG.md            # Version history
-│   ├── PRIVACY.md              # Regional privacy disclosures
-│   ├── SECURITY.md             # Vulnerability reporting & APK SHA-256
-│   └── screenshots/            # README screenshots
-├── scripts/
-│   └── build.sh                # Standalone SDK + kotlinc build script
-├── LICENSE                     # MIT License
+│   ├── screenshots/            # README screenshots
+│   ├── CHANGELOG.md
+│   ├── PRIVACY.md
+│   └── SECURITY.md
+├── scripts/build.sh
+├── .github/workflows/build.yml
 └── README.md
 ```
 
-## License
+## Documentation
 
-Licensed under the [MIT License](LICENSE).
+- [Changelog](docs/CHANGELOG.md)
+- [Privacy policy](docs/PRIVACY.md)
+- [Security policy](docs/SECURITY.md)
+- [License](LICENSE)

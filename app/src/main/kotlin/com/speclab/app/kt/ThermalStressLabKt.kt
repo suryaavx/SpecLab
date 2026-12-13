@@ -71,7 +71,7 @@ object ThermalStressLabKt {
         val kpiBox = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
         stressCard.addView(kpiBox)
 
-        fun updateKpis(peakGips: Double, minPct: Int, avgPct: Int, tempC: Float, elapsedSec: Int) {
+        fun updateKpis(peakGips: Double, curPct: Int, minPct: Int, avgPct: Int, tempC: Float, elapsedSec: Int) {
             kpiBox.removeAllViews()
             val col = when {
                 minPct >= 85 -> UiKit.green()
@@ -134,7 +134,7 @@ object ThermalStressLabKt {
                     perfSamples.add(pct.toFloat())
                     tempSamples.add(displayTemp)
                     graph.invalidate()
-                    updateKpis(peakOps / 1_000_000.0, minPct, avgPct, displayTemp, sec)
+                    updateKpis(peakOps / 1_000_000.0, pct, minPct, avgPct, displayTemp, sec)
 
                     if (sec >= durationSec) {
                         stopAll()
@@ -144,6 +144,7 @@ object ThermalStressLabKt {
                             else -> "HEAVY THROTTLING DETECTED"
                         }
                         statusTv.text = "Done (${durationSec}s) • Throttled to $minPct% of peak — $verdict"
+                        BenchHistoryKt.record(activity, "THERMAL", minPct.toFloat(), "%", displayTemp, "°C", durationSec.toDouble(), verdict)
                         statusTv.setTextColor(if (minPct >= 80) UiKit.green() else UiKit.amber())
                     } else {
                         statusTv.text = "Stressing $workers threads... ${sec}/${durationSec}s  •  Live: $pct%"

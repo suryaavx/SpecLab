@@ -71,7 +71,7 @@ object OnboardingLangKt {
         LangPack(
             "en", "English",
             "Welcome to SpecLab",
-            "Precision offline hardware diagnostics, live telemetry graphs, and 24 built-in engineering tools.",
+            "Precision offline hardware diagnostics, live telemetry graphs, and 44 built-in engineering tools.",
             "Choose Language",
             "Select Your Region",
             "Terms & Privacy Agreement",
@@ -90,7 +90,7 @@ object OnboardingLangKt {
         LangPack(
             "ta", "தமிழ்",
             "SpecLab-க்கு வரவேற்கிறோம்",
-            "துல்லியமான ஆஃப்லைன் ஹார்டுவேர் பரிசோதனை, நேரடி கிராஃப்கள் மற்றும் 24 கருவிகள்.",
+            "துல்லியமான ஆஃப்லைன் ஹார்டுவேர் பரிசோதனை, நேரடி கிராஃப்கள் மற்றும் 44 கருவிகள்.",
             "மொழியைத் தேர்ந்தெடுக்கவும்",
             "உங்கள் பகுதியைத் தேர்ந்தெடுக்கவும்",
             "விதிமுறைகள் & தனியுரிமை ஒப்பந்தம்",
@@ -109,7 +109,7 @@ object OnboardingLangKt {
         LangPack(
             "hi", "हिन्दी",
             "SpecLab में आपका स्वागत है",
-            "सटीक ऑफ़लाइन हार्डवेयर डायग्नोस्टिक्स, लाइव ग्राफ़ और 24 इंजीनियरिंग टूल्स।",
+            "सटीक ऑफ़लाइन हार्डवेयर डायग्नोस्टिक्स, लाइव ग्राफ़ और 44 इंजीनियरिंग टूल्स।",
             "भाषा चुनें",
             "अपना क्षेत्र चुनें",
             "नियम, शर्तें और गोपनीयता",
@@ -128,7 +128,7 @@ object OnboardingLangKt {
         LangPack(
             "es", "Español",
             "Bienvenido a SpecLab",
-            "Diagnóstico de hardware sin conexión, gráficos en vivo y 24 herramientas técnicas.",
+            "Diagnóstico de hardware sin conexión, gráficos en vivo y 44 herramientas técnicas.",
             "Elegir idioma",
             "Selecciona tu región",
             "Términos y Privacidad",
@@ -147,7 +147,7 @@ object OnboardingLangKt {
         LangPack(
             "fr", "Français",
             "Bienvenue sur SpecLab",
-            "Diagnostics matériels hors ligne, graphiques en direct et 24 outils d'ingénierie.",
+            "Diagnostics matériels hors ligne, graphiques en direct et 44 outils d'ingénierie.",
             "Choisir la langue",
             "Sélectionner votre région",
             "Conditions et Confidentialité",
@@ -166,7 +166,7 @@ object OnboardingLangKt {
         LangPack(
             "de", "Deutsch",
             "Willkommen bei SpecLab",
-            "Präzise Offline-Hardwarediagnose, Live-Graphen und 24 Profi-Werkzeuge.",
+            "Präzise Offline-Hardwarediagnose, Live-Graphen und 44 Profi-Werkzeuge.",
             "Sprache wählen",
             "Region auswählen",
             "Nutzungsbedingungen & Datenschutz",
@@ -185,7 +185,7 @@ object OnboardingLangKt {
         LangPack(
             "ja", "日本語",
             "SpecLab へようこそ",
-            "完全オフラインのハードウェア診断、リアルタイムグラフ、24種類のプロ向けツール。",
+            "完全オフラインのハードウェア診断、リアルタイムグラフ、44種類のプロ向けツール。",
             "言語を選択",
             "地域を選択",
             "利用規約とプライバシー",
@@ -204,7 +204,7 @@ object OnboardingLangKt {
         LangPack(
             "ar", "العربية",
             "مرحبًا بك في SpecLab",
-            "تشخيص دقيق للأجهزة بدون إنترنت، رسوم بيانية مباشرة، و24 أداة هندسية متكاملة.",
+            "تشخيص دقيق للأجهزة بدون إنترنت، رسوم بيانية مباشرة، و44 أداة هندسية متكاملة.",
             "اختر اللغة",
             "اختر منطقتك",
             "الشروط والأحكام والخصوصية",
@@ -244,14 +244,14 @@ object OnboardingLangKt {
     }
 
     private fun frameworkForCountry(iso: String): String = when {
-        iso in euEeaUkCodes -> "EU / EEA & UK (GDPR)"
-        iso == "IN" -> "India (DPDP Act)"
-        iso == "US" -> "United States (CCPA / CPRA)"
-        iso == "BR" -> "Brazil (LGPD)"
-        iso == "CA" -> "Canada (PIPEDA)"
-        iso == "AU" -> "Australia (Privacy Act)"
-        iso == "JP" -> "Japan (APPI)"
-        else -> "Rest of the World (Global)"
+        iso in euEeaUkCodes -> "GDPR / UK GDPR"
+        iso == "IN" -> "DPDP Act"
+        iso == "US" -> "CCPA / CPRA"
+        iso == "BR" -> "LGPD"
+        iso == "CA" -> "PIPEDA"
+        iso == "AU" -> "Privacy Act"
+        iso == "JP" -> "APPI"
+        else -> "Global Privacy"
     }
 
     private fun allCountries(): List<CountryEntry> {
@@ -380,13 +380,22 @@ object OnboardingLangKt {
      */
     @JvmStatic
     fun showWelcomeWizard(activity: Activity, onComplete: Runnable?) {
-        val dialog = Dialog(activity, android.R.style.Theme_Material_Light_NoActionBar)
+        val isLight = UiKit.isLight(activity)
+        val dialog = Dialog(
+            activity,
+            if (isLight) android.R.style.Theme_Material_Light_NoActionBar else android.R.style.Theme_Material_NoActionBar
+        )
         dialog.setCancelable(false)
         dialog.window?.apply {
             setLayout(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT)
             addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS)
             statusBarColor = UiKit.bgColor(activity)
             navigationBarColor = UiKit.bgColor(activity)
+            if (Build.VERSION.SDK_INT >= 23) {
+                var flags = decorView.systemUiVisibility
+                flags = if (isLight) (flags or View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR) else (flags and View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR.inv())
+                decorView.systemUiVisibility = flags
+            }
         }
 
         val shell = LinearLayout(activity).apply {
@@ -420,29 +429,28 @@ object OnboardingLangKt {
         dialog.setContentView(shell)
 
         var step = 0
-        var termsAccepted = false
-        var privacyAccepted = false
+        val alreadyAccepted = UiKit.prefs(activity).getBoolean("terms_accepted", false)
+        var termsAccepted = alreadyAccepted
+        var privacyAccepted = alreadyAccepted
         val selectedPerms = HashSet<String>()
         for (it in hardwarePermissions()) selectedPerms.add(it.perm)
 
         lateinit var renderStep: () -> Unit
 
-        fun makeRoundArrowButton(symbol: String, enabled: Boolean, bgColor: Int, onClick: () -> Unit): TextView {
-            val sz = UiKit.dp(activity, 56)
+        fun makeActionPillButton(label: String, enabled: Boolean, bgColor: Int, onClick: () -> Unit): TextView {
+            val onAccent = if (UiKit.isLight(activity)) Color.WHITE else Color.parseColor("#081014")
             return TextView(activity).apply {
-                text = symbol
-                textSize = 22f
+                text = label
+                textSize = 14.5f
                 typeface = Typeface.DEFAULT_BOLD
                 gravity = Gravity.CENTER
-                setTextColor(Color.WHITE)
-                val fill = if (enabled) bgColor else Color.parseColor("#CBD5E1")
-                val gd = GradientDrawable().apply {
-                    shape = GradientDrawable.OVAL
-                    setColor(fill)
-                }
-                background = gd
-                elevation = if (enabled) UiKit.dp(activity, 4).toFloat() else 0f
-                layoutParams = LinearLayout.LayoutParams(sz, sz)
+                setTextColor(if (enabled) onAccent else UiKit.textSecondary(activity))
+                val fill = if (enabled) bgColor else UiKit.borderColor(activity)
+                background = UiKit.roundedRect(fill, fill, 26, 0, activity)
+                setPadding(UiKit.dp(activity, 20), UiKit.dp(activity, 13), UiKit.dp(activity, 20), UiKit.dp(activity, 13))
+                elevation = if (enabled) UiKit.dp(activity, 3).toFloat() else 0f
+                minWidth = UiKit.dp(activity, 118)
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
                 isEnabled = enabled
                 setOnClickListener {
                     animatePillPop(this)
@@ -490,7 +498,7 @@ object OnboardingLangKt {
                     dlp.rightMargin = UiKit.dp(activity, 4)
                     layoutParams = dlp
                     background = UiKit.roundedRect(
-                        if (active) acc else Color.parseColor("#CBD5E1"),
+                        if (active) acc else UiKit.borderColor(activity),
                         0, 6, 0, activity
                     )
                 }
@@ -498,7 +506,7 @@ object OnboardingLangKt {
             }
             footer.addView(dots)
 
-            footer.addView(makeRoundArrowButton(nextSymbol, canAdvance, acc, onNext))
+            footer.addView(makeActionPillButton(nextSymbol, canAdvance, acc, onNext))
         }
 
         renderStep = {
@@ -535,7 +543,7 @@ object OnboardingLangKt {
                     animatePillPop(logo)
 
                     val verBadge = TextView(activity).apply {
-                        text = "SpecLab v1.6.1.0  •  Offline Hardware Suite"
+                        text = "SpecLab v2.0.0.0  •  44-Module Studio Suite"
                         textSize = 11.5f
                         typeface = Typeface.DEFAULT_BOLD
                         setTextColor(acc)
@@ -579,10 +587,10 @@ object OnboardingLangKt {
                     bodyContainer.addView(devPill)
 
                     val highlights = listOf(
-                        Triple("26 Built-in Pro Modules + ? Guide", "Screen & OLED Lab, Offline Benchmark Suite, Speed Test Pro, Root Lab, 5G/Wi-Fi RF Lab, NFC, Crypto Vault & more—every tool includes a step-by-step guide.", acc),
+                        Triple("44 Built-in Studio Modules + Guide", "3D GPU Bench, 64-Chip SoC & 65K+ Hardware DBs, 48 kHz DAC Lab, 4K OLED Charts, Root APK Manager, 5G/Wi-Fi RF & NFC—every module includes a step-by-step guide.", acc),
                         Triple("Deep Hardware Specs & Live Graphs", "CPU clusters, L1–L3 caches, 4KB/16KB kernel page size, Camera2 optics, Battery cycles/power curve, and auto-scaled Bezier graphs.", UiKit.green()),
-                        Triple("100% Offline & Zero Tracking", "No accounts, no ads, and no cloud trackers. Every benchmark, audit, and PDF/TXT/JSON report stays strictly on your device.", UiKit.accentSecondary(activity)),
-                        Triple("Global Languages & Clear Privacy", "8 languages, all ISO countries with regional privacy terms (GDPR, DPDP, CCPA & Global), and opt-in hardware permissions.", UiKit.amber())
+                        Triple("100% Offline Core & Zero Tracking", "No accounts, no ads, and no cloud trackers. 53 MB of offline reference DBs, lossless WAV/4K calibration assets, and local PDF/TXT/JSON exports.", UiKit.accentSecondary(activity)),
+                        Triple("8 Languages, Privacy & Auto-Updates", "Full localization + Arabic RTL, all ISO countries (GDPR, DPDP, CCPA & Global), opt-in hardware permissions, and GitHub Release update checks.", UiKit.amber())
                     )
                     for ((hTitle, hDesc, barCol) in highlights) {
                         val card = LinearLayout(activity).apply {
@@ -617,7 +625,7 @@ object OnboardingLangKt {
                         bodyContainer.addView(card)
                     }
 
-                    renderFooter(true, "→") {
+                    renderFooter(true, "Get Started →") {
                         step = 1
                         renderStep()
                     }
@@ -652,7 +660,7 @@ object OnboardingLangKt {
                                 textSize = 14f
                                 gravity = Gravity.CENTER
                                 typeface = Typeface.DEFAULT_BOLD
-                                setTextColor(if (sel) Color.WHITE else UiKit.textPrimary(activity))
+                                setTextColor(if (sel) (if (UiKit.isLight(activity)) Color.WHITE else Color.parseColor("#081014")) else UiKit.textPrimary(activity))
                                 val pv = UiKit.dp(activity, 13)
                                 setPadding(UiKit.dp(activity, 10), pv, UiKit.dp(activity, 10), pv)
                                 background = UiKit.roundedRect(
@@ -665,6 +673,7 @@ object OnboardingLangKt {
                                 layoutParams = clp
                                 setOnClickListener {
                                     setLang(activity, item.code)
+                                    AppStringsKt.applyLayoutDirection(activity)
                                     renderStep()
                                 }
                             }
@@ -798,7 +807,7 @@ object OnboardingLangKt {
                         override fun afterTextChanged(s: Editable?) {}
                     })
 
-                    renderFooter(true, "→") {
+                    renderFooter(true, "Continue →") {
                         step = 2
                         renderStep()
                     }
@@ -838,7 +847,7 @@ object OnboardingLangKt {
                         "1. Terms of Usage & Diagnostic Scope" to
                             "SpecLab is an offline hardware diagnostics and engineering utility provided 'as is' for informational, testing, and educational use. Stress tests (CPU throttling, vibration, high-frequency audio tones, flashlight/Morse) consume battery and generate heat—stop immediately if your device becomes hot. Optional Root/SU, ADB, and hidden system menu shortcuts are advanced tools used strictly at your own responsibility.",
                         "2. Local-Only Zero-Collection Architecture" to
-                            "SpecLab operates 100% locally on your device. It does not operate remote user accounts, advertising SDKs, analytics trackers, or background cloud uploads. Exported reports (PDF/TXT/JSON) and QR images are shared only when you explicitly tap Share.",
+                            "SpecLab operates locally on your device with zero user accounts, ad SDKs, or analytics trackers. Optional network requests occur only when checking GitHub Releases for app updates or when you run Speed Test, LAN/DNS, or HTTPS Certificate tools. Exported reports (PDF/TXT/JSON) and QR images are shared only when you explicitly tap Share.",
                         "3. European Union, EEA & UK Users (GDPR / UK GDPR)" to
                             "Under Regulation (EU) 2016/679 (GDPR) and UK GDPR, no personal data is collected, transmitted, or stored on external servers by SpecLab. All hardware telemetry, Wi-Fi/BLE scans, and GPS readings remain strictly in volatile memory or local app storage on your device. You exercise your rights of access, restriction, and erasure at any time by revoking Android permissions, clearing app data, or uninstalling SpecLab.",
                         "4. India Users (DPDP Act)" to
@@ -889,7 +898,7 @@ object OnboardingLangKt {
                     }
                     cb1.setOnCheckedChangeListener { _, checked ->
                         termsAccepted = checked
-                        renderFooter(termsAccepted && privacyAccepted, "→") {
+                        renderFooter(termsAccepted && privacyAccepted, "Agree →") {
                             UiKit.prefs(activity).edit().putBoolean("terms_accepted", true).apply()
                             step = 3
                             renderStep()
@@ -897,7 +906,7 @@ object OnboardingLangKt {
                     }
                     cb2.setOnCheckedChangeListener { _, checked ->
                         privacyAccepted = checked
-                        renderFooter(termsAccepted && privacyAccepted, "→") {
+                        renderFooter(termsAccepted && privacyAccepted, "Agree →") {
                             UiKit.prefs(activity).edit().putBoolean("terms_accepted", true).apply()
                             step = 3
                             renderStep()
@@ -906,7 +915,7 @@ object OnboardingLangKt {
                     bodyContainer.addView(cb1)
                     bodyContainer.addView(cb2)
 
-                    renderFooter(termsAccepted && privacyAccepted, "→") {
+                    renderFooter(termsAccepted && privacyAccepted, "Agree →") {
                         UiKit.prefs(activity).edit().putBoolean("terms_accepted", true).apply()
                         step = 3
                         renderStep()
@@ -1002,7 +1011,7 @@ object OnboardingLangKt {
                         bodyContainer.addView(reqBtn)
                     }
 
-                    renderFooter(true, "✓") {
+                    renderFooter(true, "Finish ✓") {
                         activePermRefresh = null
                         UiKit.prefs(activity).edit().putBoolean("onboarding_done", true).apply()
                         dialog.dismiss()
@@ -1043,7 +1052,7 @@ object OnboardingLangKt {
     @JvmStatic
     fun appendSettingsLanguageAndPerms(activity: Activity, container: LinearLayout, onLanguageChanged: Runnable) {
         val lp = current(activity)
-        val selC = selectedCountry(activity, allCountries()); val regionName = "${selC.flag} ${selC.name} (${selC.framework})"
+        val selC = selectedCountry(activity, allCountries()); val regionName = "${selC.flag} ${selC.name} • ${selC.framework}"
         val card = UiKit.card(activity, UiKit.accentPrimary(activity))
         card.addView(UiKit.cardTitle(activity, lp.langSectionTitle, UiKit.accentPrimary(activity)))
         card.addView(UiKit.kvRow(activity, "Active Language", lp.nativeName, UiKit.accentPrimary(activity)))
@@ -1055,12 +1064,13 @@ object OnboardingLangKt {
                     .setTitle(lp.chooseLang)
                     .setItems(names) { _, which ->
                         setLang(activity, packs[which].code)
+                        AppStringsKt.applyLayoutDirection(activity)
                         Toast.makeText(activity, "Language: ${packs[which].nativeName}", Toast.LENGTH_SHORT).show()
                         onLanguageChanged.run()
                     }
                     .show()
             },
-            UiKit.neonButton(activity, "Welcome / Terms / Perms", UiKit.green()) {
+            UiKit.neonButton(activity, "Welcome & Terms", UiKit.green()) {
                 showWelcomeWizard(activity, onLanguageChanged)
             }
         ))

@@ -39,38 +39,38 @@ public class UiKit {
     public static int bgColor(Context ctx) {
         int theme = prefs(ctx).getInt("theme_mode", 2);
         if (theme == 1) return Color.parseColor("#000000"); // AMOLED Black
-        if (theme == 2) return Color.parseColor("#F4F7FB"); // Clean Light
+        if (theme == 2) return Color.parseColor("#F6F4EF"); // Studio Paper Light
         if (theme == 3) return Color.parseColor("#0F172A"); // Midnight Slate
-        return Color.parseColor("#080C16"); // Neon Dark
+        return Color.parseColor("#0B0E13"); // Obsidian Studio Dark
     }
 
     public static int cardColor(Context ctx) {
         int theme = prefs(ctx).getInt("theme_mode", 2);
         if (theme == 1) return Color.parseColor("#0A0E15");
         if (theme == 2) return Color.parseColor("#FFFFFF");
-        if (theme == 3) return Color.parseColor("#1E293B");
-        return Color.parseColor("#101728");
+        if (theme == 3) return Color.parseColor("#1A2234");
+        return Color.parseColor("#141922");
     }
 
     public static int tileColor(Context ctx) {
         int theme = prefs(ctx).getInt("theme_mode", 2);
         if (theme == 1) return Color.parseColor("#111622");
-        if (theme == 2) return Color.parseColor("#EEF2F7");
-        if (theme == 3) return Color.parseColor("#273449");
-        return Color.parseColor("#162038");
+        if (theme == 2) return Color.parseColor("#EFECE6");
+        if (theme == 3) return Color.parseColor("#232E44");
+        return Color.parseColor("#1C2330");
     }
 
     public static int borderColor(Context ctx) {
         int theme = prefs(ctx).getInt("theme_mode", 2);
         if (theme == 1) return Color.parseColor("#1C2333");
-        if (theme == 2) return Color.parseColor("#D8E1EC");
-        if (theme == 3) return Color.parseColor("#334155");
-        return Color.parseColor("#1E2C4A");
+        if (theme == 2) return Color.parseColor("#E3DFD7");
+        if (theme == 3) return Color.parseColor("#2E3B52");
+        return Color.parseColor("#242D3D");
     }
 
     public static int dividerColor(Context ctx) {
         int theme = prefs(ctx).getInt("theme_mode", 2);
-        if (theme == 2) return Color.parseColor("#E8EEF5");
+        if (theme == 2) return Color.parseColor("#ECE8E0");
         if (theme == 3) return Color.parseColor("#2B384E");
         return Color.parseColor("#19243D");
     }
@@ -92,7 +92,7 @@ public class UiKit {
         if (a == 5) return isLight(ctx) ? Color.parseColor("#D97706") : Color.parseColor("#F59E0B");
         if (a == 6) return isLight(ctx) ? Color.parseColor("#0284C7") : Color.parseColor("#38BDF8");
         if (a == 7) return isLight(ctx) ? Color.parseColor("#4D7C0F") : Color.parseColor("#84CC16");
-        return isLight(ctx) ? Color.parseColor("#0284C7") : Color.parseColor("#00F0FF");
+        return isLight(ctx) ? Color.parseColor("#0D9488") : Color.parseColor("#2DD4BF");
     }
 
     public static int accentSecondary(Context ctx) {
@@ -105,7 +105,7 @@ public class UiKit {
         if (a == 5) return lt ? Color.parseColor("#0284C7") : Color.parseColor("#38BDF8"); // Gold -> Sky
         if (a == 6) return lt ? Color.parseColor("#4F46E5") : Color.parseColor("#818CF8"); // Sky -> Indigo
         if (a == 7) return lt ? Color.parseColor("#059669") : Color.parseColor("#34D399"); // Lime -> Mint
-        return lt ? Color.parseColor("#7C3AED") : Color.parseColor("#A855F7"); // Cyan -> Violet
+        return lt ? Color.parseColor("#EA580C") : Color.parseColor("#FB923C"); // Teal -> Warm Coral
     }
 
     public static float fontScale(Context ctx) {
@@ -165,11 +165,11 @@ public class UiKit {
     public static int textSecondary() { return Color.parseColor("#9AA9C7"); }
 
     public static int textPrimary(Context ctx) {
-        return isLight(ctx) ? Color.parseColor("#000000") : Color.parseColor("#FFFFFF");
+        return isLight(ctx) ? Color.parseColor("#12151C") : Color.parseColor("#F8FAFC");
     }
 
     public static int textSecondary(Context ctx) {
-        return isLight(ctx) ? Color.parseColor("#475569") : Color.parseColor("#9AA9C7");
+        return isLight(ctx) ? Color.parseColor("#5E6673") : Color.parseColor("#94A3B8");
     }
 
     public static SharedPreferences prefs(Context ctx) {
@@ -209,8 +209,8 @@ public class UiKit {
     public static LinearLayout card(Context ctx, int accentColor) {
         LinearLayout box = new LinearLayout(ctx);
         box.setOrientation(LinearLayout.VERTICAL);
-        box.setBackground(roundedRect(cardColor(ctx), borderColor(ctx), 16, 1, ctx));
-        box.setElevation(dp(ctx, isLight(ctx) ? 2 : 4));
+        box.setBackground(roundedRect(cardColor(ctx), borderColor(ctx), 22, 1, ctx));
+        box.setElevation(dp(ctx, isLight(ctx) ? 3 : 0));
         box.setClipChildren(false);
         box.setClipToPadding(false);
         int p = dp(ctx, isCompact(ctx) ? 14 : 18);
@@ -235,9 +235,9 @@ public class UiKit {
         int resolved = adaptColor(ctx, color);
 
         View bar = new View(ctx);
-        bar.setBackground(roundedRect(resolved, 0, 3, 0, ctx));
-        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(dp(ctx, 3), dp(ctx, 14));
-        blp.rightMargin = dp(ctx, 8);
+        bar.setBackground(roundedRect(resolved, 0, 6, 0, ctx));
+        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(dp(ctx, 8), dp(ctx, 8));
+        blp.rightMargin = dp(ctx, 9);
         bar.setLayoutParams(blp);
 
         TextView tv = new TextView(ctx);
@@ -348,7 +348,7 @@ public class UiKit {
     public static LinearLayout kpiTile(Context ctx, String label, String value, int accentColor) {
         LinearLayout tile = new LinearLayout(ctx);
         tile.setOrientation(LinearLayout.VERTICAL);
-        tile.setBackground(roundedRect(tileColor(ctx), borderColor(ctx), 12, 1, ctx));
+        tile.setBackground(roundedRect(tileColor(ctx), borderColor(ctx), 16, 1, ctx));
         int p = dp(ctx, 12);
         tile.setPadding(p, dp(ctx, 10), p, dp(ctx, 10));
 
@@ -400,7 +400,7 @@ public class UiKit {
         int alphaStroke = isLight(ctx) ? 160 : 145;
         GradientDrawable bg = roundedRect(
                 Color.argb(alphaFill, Color.red(displayColor), Color.green(displayColor), Color.blue(displayColor)),
-                Color.argb(alphaStroke, Color.red(displayColor), Color.green(displayColor), Color.blue(displayColor)), 12, 1, ctx);
+                Color.argb(alphaStroke, Color.red(displayColor), Color.green(displayColor), Color.blue(displayColor)), 22, 1, ctx);
         RippleDrawable ripple = new RippleDrawable(
                 ColorStateList.valueOf(Color.argb(70, Color.red(displayColor), Color.green(displayColor), Color.blue(displayColor))),
                 bg, null);

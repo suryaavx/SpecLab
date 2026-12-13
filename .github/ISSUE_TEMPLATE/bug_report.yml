@@ -1,25 +1,33 @@
 name: Bug Report
-description: Report a crash, wrong sensor reading, or UI glitch in SpecLab
+description: Report a bug, crash, or UI glitch in SpecLab
+title: "[Bug]: "
 labels: ["bug"]
 body:
   - type: input
     id: version
     attributes:
       label: SpecLab Version
-      placeholder: "e.g. v1.2.1.0 (Build 27)"
+      placeholder: "v2.0.0.0 (Build 43)"
     validations:
       required: true
   - type: input
     id: device
     attributes:
       label: Device Model & Android Version
-      placeholder: "e.g. Android 16, Dimensity 8400"
+      placeholder: "e.g., Xiaomi 14 / Android 15 (Rooted: Yes/No)"
+    validations:
+      required: true
+  - type: input
+    id: module
+    attributes:
+      label: Affected Tab or Tool Module
+      placeholder: "e.g., Welcome Screen, Root APK Manager, 5G RF Atlas, Auto-Updater"
     validations:
       required: true
   - type: textarea
-    id: details
+    id: description
     attributes:
-      label: What happened & steps to reproduce
-      placeholder: Describe the issue and attach a screenshot if possible.
+      label: What happened?
+      description: Steps to reproduce and what you expected to see.
     validations:
       required: true

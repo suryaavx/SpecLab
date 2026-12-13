@@ -1,0 +1,676 @@
+package com.speclab.app.kt
+
+import android.app.Activity
+import android.app.AlertDialog
+import android.content.ContentProvider
+import android.content.ContentValues
+import android.content.Context
+import android.content.Intent
+import android.database.Cursor
+import android.database.MatrixCursor
+import android.graphics.Color
+import android.graphics.Typeface
+import android.net.Uri
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.os.ParcelFileDescriptor
+import android.provider.OpenableColumns
+import android.provider.Settings
+import android.view.Gravity
+import android.view.ViewGroup
+import android.widget.LinearLayout
+import android.widget.ProgressBar
+import android.widget.ScrollView
+import android.widget.TextView
+import android.widget.Toast
+import com.speclab.app.UiKit
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.BufferedInputStream
+import java.io.BufferedReader
+import java.io.File
+import java.io.FileInputStream
+import java.io.FileOutputStream
+import java.io.InputStreamReader
+import java.net.HttpURLConnection
+import java.net.URL
+import java.util.Locale
+import java.util.zip.ZipInputStream
+
+class ApkFileProvider : ContentProvider() {
+    companion object {
+        const val AUTHORITY = "com.speclab.app.apkprovider"
+        fun getUriForApk(fileName: String): Uri = Uri.parse("content://$AUTHORITY/$fileName")
+    }
+
+    override fun onCreate(): Boolean = true
+
+    override fun getType(uri: Uri): String = "application/vnd.android.package-archive"
+
+    override fun query(
+        uri: Uri,
+        projection: Array<out String>?,
+        selection: String?,
+        selectionArgs: Array<out String>?,
+        sortOrder: String?
+    ): Cursor {
+        val cols = projection ?: arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE)
+        val cursor = MatrixCursor(cols)
+        val file = resolveFile(uri)
+        val row = arrayOfNulls<Any>(cols.size)
+        for (i in cols.indices) {
+            row[i] = when (cols[i]) {
+                OpenableColumns.DISPLAY_NAME -> file?.name ?: "SpecLab-update.apk"
+                OpenableColumns.SIZE -> file?.length() ?: 0L
+                else -> null
+            }
+        }
+        cursor.addRow(row)
+        return cursor
+    }
+
+    override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor? {
+        val file = resolveFile(uri) ?: return null
+        return ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
+    }
+
+    private fun resolveFile(uri: Uri): File? {
+        val name = uri.lastPathSegment?.replace("/", "")?.replace("..", "") ?: return null
+        val ctx = context ?: return null
+        val dir = File(ctx.cacheDir, "updates")
+        val f = File(dir, name)
+        return if (f.exists()) f else null
+    }
+
+    override fun insert(uri: Uri, values: ContentValues?): Uri? = null
+    override fun delete(uri: Uri, selection: String?, selectionArgs: Array<out String>?): Int = 0
+    override fun update(uri: Uri, values: ContentValues?, selection: String?, selectionArgs: Array<out String>?): Int = 0
+}
+
+object AutoUpdaterKt {
+
+    private const val RELEASES_LATEST_API = "https://api.github.com/repos/suryaavx/SpecLab/releases/latest"
+    private const val RELEASES_LIST_API = "https://api.github.com/repos/suryaavx/SpecLab/releases?per_page=1"
+    private val ui = Handler(Looper.getMainLooper())
+    private var popupShownThisSession = false
+    @Volatile private var pendingInstallApk: File? = null
+
+    interface UpdateBannerListener {
+        fun onUpdateAvailable(latestTag: String)
+    }
+
+    private var bannerListener: UpdateBannerListener? = null
+
+    @JvmStatic
+    fun setBannerListener(listener: UpdateBannerListener?) {
+        bannerListener = listener
+    }
+
+    @JvmStatic
+    fun resumePendingInstall(activity: Activity) {
+        val apk = pendingInstallApk ?: return
+        if (!apk.exists()) {
+            pendingInstallApk = null
+            return
+        }
+        if (Build.VERSION.SDK_INT < 26 || activity.packageManager.canRequestPackageInstalls()) {
+            pendingInstallApk = null
+            triggerApkInstall(activity, apk)
+        }
+    }
+
+    @JvmStatic
+    fun getCachedUpdateTag(ctx: Context): String? {
+        val prefs = UiKit.prefs(ctx)
+        val tag = prefs.getString("upd_latest_tag", "") ?: ""
+        if (tag.isEmpty()) return null
+        val currentVer = getInstalledVersion(ctx)
+        val clean = tag.removePrefix("v").removePrefix("V")
+        return if (clean.isNotEmpty() && compareSemVer(clean, currentVer) > 0) tag else null
+    }
+
+    @JvmStatic
+    fun openCachedOrCheckUpdate(activity: Activity) {
+        val prefs = UiKit.prefs(activity)
+        val tag = prefs.getString("upd_latest_tag", "") ?: ""
+        val currentVer = getInstalledVersion(activity)
+        val clean = tag.removePrefix("v").removePrefix("V")
+        if (clean.isNotEmpty() && compareSemVer(clean, currentVer) > 0) {
+            showUpdateReminderDialog(
+                activity = activity,
+                currentVer = currentVer,
+                latestTag = tag,
+                relName = prefs.getString("upd_latest_name", tag) ?: tag,
+                notes = prefs.getString("upd_latest_body", "") ?: "",
+                apkUrl = prefs.getString("upd_latest_apk_url", "") ?: "",
+                apkName = prefs.getString("upd_latest_apk_name", "SpecLab-$tag.apk") ?: "SpecLab-$tag.apk",
+                apkSize = prefs.getLong("upd_latest_apk_size", 0L),
+                htmlUrl = prefs.getString("upd_latest_html_url", "https://github.com/suryaavx/SpecLab/releases")
+                    ?: "https://github.com/suryaavx/SpecLab/releases"
+            )
+        } else {
+            checkForUpdates(activity, false)
+        }
+    }
+
+    @JvmStatic
+    fun autoCheckOnLaunch(activity: Activity) {
+        val prefs = UiKit.prefs(activity)
+        if (!prefs.getBoolean("auto_check_updates", true)) return
+        ui.postDelayed({
+            if (!activity.isFinishing) {
+                checkForUpdates(activity, silentIfUpToDate = true)
+            }
+        }, 1200L)
+    }
+
+    private fun fetchLatestReleaseJson(): JSONObject {
+        val conn = (URL(RELEASES_LATEST_API).openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"
+            connectTimeout = 8000
+            readTimeout = 8000
+            setRequestProperty("Accept", "application/vnd.github+json")
+            setRequestProperty("User-Agent", "SpecLab-Android")
+        }
+        val code = conn.responseCode
+        if (code == 200) {
+            val txt = BufferedReader(InputStreamReader(conn.inputStream)).use { it.readText() }
+            return JSONObject(txt)
+        }
+        conn.disconnect()
+        if (code == 404) {
+            // Fallback to /releases?per_page=1 (covers pre-releases)
+            val c2 = (URL(RELEASES_LIST_API).openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = 8000
+                readTimeout = 8000
+                setRequestProperty("Accept", "application/vnd.github+json")
+                setRequestProperty("User-Agent", "SpecLab-Android")
+            }
+            if (c2.responseCode == 200) {
+                val txt2 = BufferedReader(InputStreamReader(c2.inputStream)).use { it.readText() }
+                val arr = JSONArray(txt2)
+                if (arr.length() > 0) return arr.getJSONObject(0)
+            }
+            throw Exception("No GitHub Releases published yet")
+        }
+        if (code == 403) throw Exception("GitHub API rate limit reached — try again shortly")
+        throw Exception("HTTP $code")
+    }
+
+    @JvmStatic
+    fun checkForUpdates(activity: Activity, silentIfUpToDate: Boolean) {
+        if (!silentIfUpToDate) {
+            Toast.makeText(activity, AppStringsKt.tr(activity, "upd_checking"), Toast.LENGTH_SHORT).show()
+        }
+        Thread {
+            val currentVer = getInstalledVersion(activity)
+            try {
+                val obj = fetchLatestReleaseJson()
+                val latestTag = obj.optString("tag_name", "").trim()
+                val relName = obj.optString("name", latestTag).trim()
+                var notes = obj.optString("body", "").trim()
+                if (notes.length > 1000) notes = notes.substring(0, 1000) + "\n…"
+                val htmlUrl = obj.optString("html_url", "https://github.com/suryaavx/SpecLab/releases")
+
+                // Prefer direct .apk asset; fallback to *-APK.zip (auto-extracted on device!)
+                var assetUrl = ""
+                var assetName = "SpecLab-$latestTag.apk"
+                var assetSize = 0L
+                val assets: JSONArray? = obj.optJSONArray("assets")
+                if (assets != null) {
+                    for (i in 0 until assets.length()) {
+                        val a = assets.optJSONObject(i) ?: continue
+                        val n = a.optString("name", "")
+                        if (n.lowercase(Locale.US).endsWith(".apk")) {
+                            assetUrl = a.optString("browser_download_url", "")
+                            assetName = n
+                            assetSize = a.optLong("size", 0L)
+                            break
+                        }
+                    }
+                    if (assetUrl.isEmpty()) {
+                        for (i in 0 until assets.length()) {
+                            val a = assets.optJSONObject(i) ?: continue
+                            val n = a.optString("name", "")
+                            val nl = n.lowercase(Locale.US)
+                            if (nl.endsWith(".zip") && nl.contains("apk")) {
+                                assetUrl = a.optString("browser_download_url", "")
+                                assetName = n
+                                assetSize = a.optLong("size", 0L)
+                                break
+                            }
+                        }
+                    }
+                }
+
+                val cleanLatest = latestTag.removePrefix("v").removePrefix("V")
+                val newer = cleanLatest.isNotEmpty() && compareSemVer(cleanLatest, currentVer) > 0
+
+                val prefs = UiKit.prefs(activity)
+                if (newer) {
+                    prefs.edit()
+                        .putString("upd_latest_tag", latestTag)
+                        .putString("upd_latest_name", relName)
+                        .putString("upd_latest_body", notes)
+                        .putString("upd_latest_apk_url", assetUrl)
+                        .putString("upd_latest_apk_name", assetName)
+                        .putLong("upd_latest_apk_size", assetSize)
+                        .putString("upd_latest_html_url", htmlUrl)
+                        .apply()
+                } else {
+                    prefs.edit().remove("upd_latest_tag").apply()
+                }
+
+                ui.post {
+                    if (activity.isFinishing) return@post
+                    if (newer) {
+                        bannerListener?.onUpdateAvailable(latestTag)
+                        if (!silentIfUpToDate || !popupShownThisSession) {
+                            popupShownThisSession = true
+                            showUpdateReminderDialog(
+                                activity, currentVer, latestTag, relName, notes,
+                                assetUrl, assetName, assetSize, htmlUrl
+                            )
+                        }
+                    } else if (!silentIfUpToDate) {
+                        AlertDialog.Builder(activity)
+                            .setTitle(AppStringsKt.tr(activity, "upd_uptodate_title"))
+                            .setMessage("v$currentVer  •  GitHub: ${latestTag.ifEmpty { "v$currentVer" }}")
+                            .setPositiveButton(AppStringsKt.tr(activity, "upd_rel_page")) { _, _ ->
+                                activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(htmlUrl)))
+                            }
+                            .setNegativeButton("OK", null)
+                            .show()
+                    }
+                }
+            } catch (t: Throwable) {
+                ui.post {
+                    if (activity.isFinishing) return@post
+                    val cachedTag = getCachedUpdateTag(activity)
+                    if (silentIfUpToDate && cachedTag != null) {
+                        bannerListener?.onUpdateAvailable(cachedTag)
+                        if (!popupShownThisSession) {
+                            popupShownThisSession = true
+                            openCachedOrCheckUpdate(activity)
+                        }
+                    } else if (!silentIfUpToDate) {
+                        Toast.makeText(activity, "Update check: ${t.message}", Toast.LENGTH_LONG).show()
+                    }
+                }
+            }
+        }.start()
+    }
+
+    private fun showUpdateReminderDialog(
+        activity: Activity,
+        currentVer: String,
+        latestTag: String,
+        relName: String,
+        notes: String,
+        apkUrl: String,
+        apkName: String,
+        apkSize: Long,
+        htmlUrl: String
+    ) {
+        val accent = UiKit.accentPrimary(activity)
+        val coral = UiKit.accentSecondary(activity)
+        val cardBg = UiKit.cardColor(activity)
+        val tileBg = UiKit.tileColor(activity)
+        val border = UiKit.borderColor(activity)
+        val textPri = UiKit.textPrimary(activity)
+        val textSec = UiKit.textSecondary(activity)
+
+        val root = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            val p = UiKit.dp(activity, 20)
+            setPadding(p, p, p, UiKit.dp(activity, 14))
+            setBackgroundColor(cardBg)
+        }
+
+        val badge = TextView(activity).apply {
+            text = AppStringsKt.tr(activity, "upd_badge")
+            textSize = 10.5f
+            typeface = Typeface.DEFAULT_BOLD
+            letterSpacing = 0.08f
+            setTextColor(coral)
+            setPadding(UiKit.dp(activity, 10), UiKit.dp(activity, 4), UiKit.dp(activity, 10), UiKit.dp(activity, 4))
+            background = UiKit.roundedRect(
+                Color.argb(28, Color.red(coral), Color.green(coral), Color.blue(coral)),
+                Color.argb(120, Color.red(coral), Color.green(coral), Color.blue(coral)),
+                16, 1, activity
+            )
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = UiKit.dp(activity, 10) }
+        }
+        root.addView(badge)
+
+        val titleTv = TextView(activity).apply {
+            text = AppStringsKt.tr(activity, "upd_title")
+            textSize = 19f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(textPri)
+        }
+        root.addView(titleTv)
+
+        val subTv = TextView(activity).apply {
+            text = AppStringsKt.tr(activity, "upd_sub")
+            textSize = 12.5f
+            setTextColor(textSec)
+            setPadding(0, UiKit.dp(activity, 4), 0, UiKit.dp(activity, 12))
+        }
+        root.addView(subTv)
+
+        val verBox = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            val vp = UiKit.dp(activity, 12)
+            setPadding(vp, UiKit.dp(activity, 10), vp, UiKit.dp(activity, 10))
+            background = UiKit.roundedRect(tileBg, border, 14, 1, activity)
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = UiKit.dp(activity, 12) }
+        }
+        val oldVerTv = TextView(activity).apply {
+            text = "${AppStringsKt.tr(activity, "upd_installed")}\nv$currentVer"
+            textSize = 12f
+            setTextColor(textSec)
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        val arrowTv = TextView(activity).apply {
+            text = "  →  "
+            textSize = 16f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(accent)
+        }
+        val sizeStr = if (apkSize > 0L) String.format(Locale.US, " (%.1f MB)", apkSize / (1024.0 * 1024.0)) else ""
+        val newVerTv = TextView(activity).apply {
+            text = "${AppStringsKt.tr(activity, "upd_latest")}$sizeStr\n$latestTag"
+            textSize = 12.5f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(accent)
+            gravity = Gravity.END
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        verBox.addView(oldVerTv)
+        verBox.addView(arrowTv)
+        verBox.addView(newVerTv)
+        root.addView(verBox)
+
+        if (notes.isNotEmpty() || relName.isNotEmpty()) {
+            val notesScroll = ScrollView(activity).apply {
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, UiKit.dp(activity, 130)
+                ).apply { bottomMargin = UiKit.dp(activity, 14) }
+                background = UiKit.roundedRect(UiKit.bgColor(activity), border, 12, 1, activity)
+                val np = UiKit.dp(activity, 12)
+                setPadding(np, np, np, np)
+            }
+            val notesTv = TextView(activity).apply {
+                text = (if (relName.isNotEmpty()) "$relName\n\n" else "") + notes
+                textSize = 12f
+                setTextColor(textPri)
+                setLineSpacing(0f, 1.2f)
+            }
+            notesScroll.addView(notesTv)
+            root.addView(notesScroll)
+        }
+
+        val dlg = AlertDialog.Builder(activity)
+            .setView(root)
+            .setCancelable(true)
+            .create()
+
+        val updateBtn = TextView(activity).apply {
+            text = if (apkUrl.isNotEmpty()) AppStringsKt.tr(activity, "upd_download_btn") else AppStringsKt.tr(activity, "upd_open_gh")
+            gravity = Gravity.CENTER
+            textSize = 13.5f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(if (UiKit.isLight(activity)) Color.WHITE else Color.parseColor("#081014"))
+            val vp = UiKit.dp(activity, 13)
+            setPadding(UiKit.dp(activity, 16), vp, UiKit.dp(activity, 16), vp)
+            background = UiKit.roundedRect(accent, accent, 24, 0, activity)
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = UiKit.dp(activity, 8) }
+            setOnClickListener {
+                dlg.dismiss()
+                if (apkUrl.isNotEmpty()) {
+                    downloadAndInstallApk(activity, apkUrl, apkName, apkSize)
+                } else {
+                    activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(htmlUrl)))
+                }
+            }
+        }
+        root.addView(updateBtn)
+
+        val secondaryRow = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+        val relBtn = TextView(activity).apply {
+            text = AppStringsKt.tr(activity, "upd_rel_page")
+            gravity = Gravity.CENTER
+            textSize = 12f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(accent)
+            setPadding(UiKit.dp(activity, 10), UiKit.dp(activity, 10), UiKit.dp(activity, 10), UiKit.dp(activity, 10))
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            setOnClickListener {
+                dlg.dismiss()
+                activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(htmlUrl)))
+            }
+        }
+        val laterBtn = TextView(activity).apply {
+            text = AppStringsKt.tr(activity, "upd_remind_later")
+            gravity = Gravity.CENTER
+            textSize = 12f
+            setTextColor(textSec)
+            setPadding(UiKit.dp(activity, 10), UiKit.dp(activity, 10), UiKit.dp(activity, 10), UiKit.dp(activity, 10))
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            setOnClickListener { dlg.dismiss() }
+        }
+        secondaryRow.addView(relBtn)
+        secondaryRow.addView(laterBtn)
+        root.addView(secondaryRow)
+
+        dlg.show()
+    }
+
+    private fun downloadAndInstallApk(activity: Activity, apkUrl: String, fileName: String, expectedSize: Long) {
+        val box = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            val p = UiKit.dp(activity, 20)
+            setPadding(p, p, p, p)
+        }
+        val statusTv = TextView(activity).apply {
+            text = "Connecting to GitHub Releases..."
+            textSize = 13f
+            setPadding(0, 0, 0, UiKit.dp(activity, 10))
+        }
+        val pb = ProgressBar(activity, null, android.R.attr.progressBarStyleHorizontal).apply {
+            max = 100
+            progress = 0
+        }
+        box.addView(statusTv)
+        box.addView(pb)
+
+        var cancelled = false
+        val dlg = AlertDialog.Builder(activity)
+            .setTitle("Downloading Update")
+            .setView(box)
+            .setCancelable(false)
+            .setNegativeButton("Cancel") { d, _ ->
+                cancelled = true
+                d.dismiss()
+            }
+            .create()
+        dlg.show()
+
+        Thread {
+            try {
+                val updatesDir = File(activity.cacheDir, "updates").apply { mkdirs() }
+                updatesDir.listFiles()?.forEach { it.delete() }
+                val safeName = fileName.replace(Regex("[^a-zA-Z0-9._-]"), "_")
+                val downloadedFile = File(updatesDir, safeName)
+
+                var currentUrl = apkUrl
+                var conn: HttpURLConnection
+                var redirects = 0
+                while (true) {
+                    conn = (URL(currentUrl).openConnection() as HttpURLConnection).apply {
+                        instanceFollowRedirects = false
+                        connectTimeout = 12000
+                        readTimeout = 25000
+                        setRequestProperty("User-Agent", "SpecLab-Android")
+                    }
+                    val code = conn.responseCode
+                    if (code in 300..399 && redirects < 6) {
+                        val loc = conn.getHeaderField("Location") ?: break
+                        conn.disconnect()
+                        currentUrl = loc
+                        redirects++
+                    } else break
+                }
+                if (conn.responseCode != 200) throw Exception("HTTP ${conn.responseCode}")
+                val total = conn.contentLengthLong.takeIf { it > 0 } ?: expectedSize
+
+                val startMs = System.currentTimeMillis()
+                BufferedInputStream(conn.inputStream).use { input ->
+                    FileOutputStream(downloadedFile).use { output ->
+                        val buf = ByteArray(16384)
+                        var downloaded = 0L
+                        var lastUiMs = 0L
+                        while (true) {
+                            if (cancelled) {
+                                downloadedFile.delete()
+                                return@Thread
+                            }
+                            val n = input.read(buf)
+                            if (n <= 0) break
+                            output.write(buf, 0, n)
+                            downloaded += n
+                            val now = System.currentTimeMillis()
+                            if (now - lastUiMs > 120L) {
+                                lastUiMs = now
+                                val pct = if (total > 0) ((downloaded * 100L) / total).toInt().coerceIn(0, 100) else 0
+                                val mbDone = downloaded / (1024.0 * 1024.0)
+                                val mbTot = total / (1024.0 * 1024.0)
+                                val sec = ((now - startMs).coerceAtLeast(100L)) / 1000.0
+                                val speed = mbDone / sec
+                                ui.post {
+                                    pb.progress = pct
+                                    statusTv.text = if (total > 0)
+                                        String.format(Locale.US, "%.1f / %.1f MB (%d%%) • %.1f MB/s", mbDone, mbTot, pct, speed)
+                                    else
+                                        String.format(Locale.US, "%.1f MB • %.1f MB/s", mbDone, speed)
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // If release asset was a *-APK.zip, extract the .apk automatically!
+                var finalApk = downloadedFile
+                if (safeName.lowercase(Locale.US).endsWith(".zip")) {
+                    ui.post { statusTv.text = "Extracting APK from ZIP archive..." }
+                    var extracted: File? = null
+                    ZipInputStream(BufferedInputStream(FileInputStream(downloadedFile))).use { zis ->
+                        var entry = zis.nextEntry
+                        while (entry != null) {
+                            if (!entry.isDirectory && entry.name.lowercase(Locale.US).endsWith(".apk")) {
+                                val outName = File(entry.name).name.replace(Regex("[^a-zA-Z0-9._-]"), "_")
+                                val target = File(updatesDir, outName)
+                                FileOutputStream(target).use { fos ->
+                                    val b = ByteArray(16384)
+                                    var r: Int
+                                    while (zis.read(b).also { r = it } > 0) fos.write(b, 0, r)
+                                }
+                                extracted = target
+                                break
+                            }
+                            entry = zis.nextEntry
+                        }
+                    }
+                    downloadedFile.delete()
+                    finalApk = extracted ?: throw Exception("No .apk file found inside downloaded ZIP")
+                }
+
+                // Verify APK integrity (ZIP magic PK\x03\x04 and > 1 MB)
+                val hdr = ByteArray(4)
+                FileInputStream(finalApk).use { it.read(hdr) }
+                val validZip = hdr[0] == 0x50.toByte() && hdr[1] == 0x4B.toByte() && hdr[2] == 0x03.toByte() && hdr[3] == 0x04.toByte()
+                if (!validZip || finalApk.length() < 1_000_000L) {
+                    finalApk.delete()
+                    throw Exception("Downloaded file is not a valid Android APK")
+                }
+
+                ui.post {
+                    if (dlg.isShowing) dlg.dismiss()
+                    if (!activity.isFinishing) triggerApkInstall(activity, finalApk)
+                }
+            } catch (t: Throwable) {
+                ui.post {
+                    if (dlg.isShowing) dlg.dismiss()
+                    if (!cancelled) {
+                        Toast.makeText(activity, "Update download failed: ${t.message}", Toast.LENGTH_LONG).show()
+                    }
+                }
+            }
+        }.start()
+    }
+
+    private fun triggerApkInstall(activity: Activity, apkFile: File) {
+        if (Build.VERSION.SDK_INT >= 26 && !activity.packageManager.canRequestPackageInstalls()) {
+            pendingInstallApk = apkFile
+            AlertDialog.Builder(activity)
+                .setTitle("Allow SpecLab to Install Updates")
+                .setMessage("Android requires a one-time permission so SpecLab can install the downloaded update. Tap Open Settings, allow SpecLab, then press Back — installation will resume automatically.")
+                .setPositiveButton("Open Settings") { _, _ ->
+                    try {
+                        val intent = Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${activity.packageName}"))
+                        activity.startActivity(intent)
+                    } catch (_: Throwable) {
+                        Toast.makeText(activity, "Enable 'Install unknown apps' for SpecLab in Settings.", Toast.LENGTH_LONG).show()
+                    }
+                }
+                .setNegativeButton("Cancel") { _, _ -> pendingInstallApk = null }
+                .show()
+            return
+        }
+
+        try {
+            val uri = if (Build.VERSION.SDK_INT >= 24) ApkFileProvider.getUriForApk(apkFile.name) else Uri.fromFile(apkFile)
+            val intent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, "application/vnd.android.package-archive")
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            activity.startActivity(intent)
+        } catch (t: Throwable) {
+            Toast.makeText(activity, "Could not launch installer: ${t.message}", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun getInstalledVersion(ctx: Context): String {
+        return try {
+            ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName ?: "2.0.0.0"
+        } catch (_: Throwable) {
+            "2.0.0.0"
+        }
+    }
+
+    private fun compareSemVer(a: String, b: String): Int {
+        val pa = a.replace(Regex("[^0-9.]"), "").split(".")
+        val pb = b.replace(Regex("[^0-9.]"), "").split(".")
+        val len = maxOf(pa.size, pb.size)
+        for (i in 0 until len) {
+            val va = if (i < pa.size && pa[i].isNotEmpty()) pa[i].toIntOrNull() ?: 0 else 0
+            val vb = if (i < pb.size && pb[i].isNotEmpty()) pb[i].toIntOrNull() ?: 0 else 0
+            if (va != vb) return va.compareTo(vb)
+        }
+        return 0
+    }
+}

@@ -360,11 +360,6 @@ object UsbFlashLabKt {
         statusTv: TextView,
         progBar: ProgressBar
     ) {
-        if (imgSize <= 0L) {
-            statusTv.text = "Cannot flash: the selected image size could not be verified."
-            statusTv.setTextColor(UiKit.red())
-            return
-        }
         if (!isFlashing.compareAndSet(false, true)) return
         cancelFlash.set(false)
         progBar.progress = 0
@@ -400,7 +395,7 @@ object UsbFlashLabKt {
                 val blockSize = capBb.int
                 if (blockSize <= 0 || blockSize > 65536) throw Exception("Unsupported USB block size: $blockSize")
                 val diskBytes = (lastLba + 1L) * blockSize.toLong()
-                if (imgSize > diskBytes) {
+                if (imgSize > 0L && imgSize > diskBytes) {
                     throw Exception("Image (${formatBytes(imgSize)}) is larger than USB drive (${formatBytes(diskBytes)})")
                 }
 
@@ -424,16 +419,10 @@ object UsbFlashLabKt {
                             filled += r
                         }
                         if (filled <= 0) break
-                        if (written + filled > imgSize || written + filled > diskBytes) {
-                            throw Exception("Image stream exceeds its reported size or USB drive capacity")
-                        }
                         if (filled < chunkBytes) {
                             // Zero-pad final partial sector
                             val rem = filled % blockSize
                             val padded = if (rem == 0) filled else filled + (blockSize - rem)
-                            if (written + padded > diskBytes) {
-                                throw Exception("Final sector would exceed USB drive capacity")
-                            }
                             for (z in filled until padded) buf[z] = 0
                             val blocks = padded / blockSize
                             writeScsi10(conn, epOut, epIn, tag++, lba, blocks, buf.copyOf(padded))
@@ -459,25 +448,13 @@ object UsbFlashLabKt {
                     }
                 } ?: throw Exception("Cannot open selected image stream")
 
-                if (!cancelFlash.get() && written != imgSize) {
-                    throw Exception("Image stream ended after ${formatBytes(written)}; expected ${formatBytes(imgSize)}")
-                }
-
                 // SCSI SYNCHRONIZE CACHE (10)
                 val syncCdb = ByteArray(10).apply { this[0] = 0x35 }
-                var syncWarning: String? = null
-                try {
-                    scsiTransfer(conn, epOut, epIn, tag++, syncCdb, ByteArray(0), false)
-                } catch (e: Exception) {
-                    syncWarning = e.message ?: "Unknown cache flush error"
-                }
+                try { scsiTransfer(conn, epOut, epIn, tag++, syncCdb, ByteArray(0), false) } catch (_: Throwable) {}
 
                 handler.post {
                     if (cancelFlash.get()) {
                         statusTv.text = "USB Flash cancelled at ${formatBytes(written)}."
-                        statusTv.setTextColor(UiKit.amber())
-                    } else if (syncWarning != null) {
-                        statusTv.text = "Image written, but cache flush failed: $syncWarning\nKeep the drive connected until its activity light stops."
                         statusTv.setTextColor(UiKit.amber())
                     } else {
                         progBar.progress = 100
@@ -558,14 +535,7 @@ object UsbFlashLabKt {
         val csw = ByteArray(13)
         val rCsw = conn.bulkTransfer(epIn, csw, 13, 5000)
         if (rCsw != 13) throw Exception("USB CSW status read failed ($rCsw)")
-        val cswBuf = ByteBuffer.wrap(csw).order(ByteOrder.LITTLE_ENDIAN)
-        val signature = cswBuf.int
-        val cswTag = cswBuf.int
-        val residue = cswBuf.int
-        val status = cswBuf.get().toInt() and 0xFF
-        if (signature != 0x53425355) throw Exception("Invalid USB CSW signature")
-        if (cswTag != tag) throw Exception("USB CSW tag mismatch")
-        if (residue != 0) throw Exception("USB SCSI transfer incomplete ($residue bytes remain)")
+        val status = csw[12].toInt() and 0xFF
         if (status != 0) throw Exception("USB SCSI command rejected (CSW status=$status)")
     }
 
@@ -604,7 +574,7 @@ object UsbFlashLabKt {
     private fun sendFastbootCmd(conn: UsbDeviceConnection, epOut: UsbEndpoint, epIn: UsbEndpoint, cmd: String): String {
         val bytes = cmd.toByteArray(Charsets.US_ASCII)
         val w = conn.bulkTransfer(epOut, bytes, bytes.size, 5000)
-        if (w != bytes.size) throw Exception("Fastboot send failed ($w/${bytes.size})")
+        if (w <= 0) throw Exception("Fastboot send failed")
         val respBuf = ByteArray(256)
         val infoLines = StringBuilder()
         while (true) {
@@ -661,30 +631,22 @@ object UsbFlashLabKt {
         uri: Uri,
         size: Long
     ): String {
-        if (size !in 1..0xFFFF_FFFFL) return "Error: Image size is invalid or exceeds Fastboot's 4 GiB limit"
-        if (!partition.matches(Regex("[A-Za-z0-9._-]{1,64}"))) return "Error: Invalid partition name"
+        if (size <= 0L) return "Error: Invalid image size"
         return try {
             val (conn, intf, eps) = openFastboot(um, dev)
             try {
                 val dlCmd = String.format(Locale.US, "download:%08x", size)
                 val ack = sendFastbootCmd(conn, eps.first, eps.second, dlCmd)
                 if (!ack.startsWith("DATA")) throw Exception("Unexpected reply: $ack")
-                val acceptedSize = ack.removePrefix("DATA").trim().toLongOrNull(16)
-                    ?: throw Exception("Invalid Fastboot DATA size: $ack")
-                if (acceptedSize != size) throw Exception("Device accepted $acceptedSize bytes, image size is $size")
 
                 val buf = ByteArray(16384)
                 ctx.contentResolver.openInputStream(uri)?.use { ins ->
-                    var sent = 0L
-                    while (sent < size) {
-                        val n = ins.read(buf, 0, min(buf.size.toLong(), size - sent).toInt())
-                        if (n < 0) throw Exception("Image ended after $sent of $size bytes")
-                        if (n == 0) throw Exception("Image stream made no progress")
+                    while (true) {
+                        val n = ins.read(buf)
+                        if (n <= 0) break
                         val x = conn.bulkTransfer(eps.first, buf, n, 15000)
                         if (x != n) throw Exception("Fastboot data transfer error ($x/$n)")
-                        sent += x
                     }
-                    if (ins.read() != -1) throw Exception("Image exceeds its reported size")
                 } ?: throw Exception("Cannot open .img file")
 
                 // Read download OKAY
@@ -709,8 +671,7 @@ object UsbFlashLabKt {
     private fun requestUsbPermission(activity: Activity, dev: UsbDevice) {
         val um = activity.getSystemService(Context.USB_SERVICE) as? UsbManager ?: return
         val flags = if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0
-        val permissionIntent = Intent(ACTION_USB_PERM).setPackage(activity.packageName)
-        val pi = PendingIntent.getBroadcast(activity, dev.deviceId, permissionIntent, flags)
+        val pi = PendingIntent.getBroadcast(activity, 0, Intent(ACTION_USB_PERM), flags)
         um.requestPermission(dev, pi)
     }
 

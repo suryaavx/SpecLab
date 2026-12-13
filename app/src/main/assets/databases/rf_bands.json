@@ -1,0 +1,254 @@
+[
+ {
+  "band": "n1",
+  "tech": "5G NR",
+  "duplex": "FDD",
+  "ul": "1920\u20131980 MHz",
+  "dl": "2110\u20132170 MHz",
+  "bw": "5\u201350 MHz",
+  "region": "Global / Europe / Asia"
+ },
+ {
+  "band": "n3",
+  "tech": "5G NR",
+  "duplex": "FDD",
+  "ul": "1710\u20131785 MHz",
+  "dl": "1805\u20131880 MHz",
+  "bw": "5\u201340 MHz",
+  "region": "Global / India / Europe"
+ },
+ {
+  "band": "n5",
+  "tech": "5G NR",
+  "duplex": "FDD",
+  "ul": "824\u2013849 MHz",
+  "dl": "869\u2013894 MHz",
+  "bw": "5\u201325 MHz",
+  "region": "US / India / APAC"
+ },
+ {
+  "band": "n7",
+  "tech": "5G NR",
+  "duplex": "FDD",
+  "ul": "2500\u20132570 MHz",
+  "dl": "2620\u20132690 MHz",
+  "bw": "5\u201350 MHz",
+  "region": "Europe / LATAM / APAC"
+ },
+ {
+  "band": "n8",
+  "tech": "5G NR",
+  "duplex": "FDD",
+  "ul": "880\u2013915 MHz",
+  "dl": "925\u2013960 MHz",
+  "bw": "5\u201335 MHz",
+  "region": "Europe / Asia / India"
+ },
+ {
+  "band": "n20",
+  "tech": "5G NR",
+  "duplex": "FDD",
+  "ul": "832\u2013862 MHz",
+  "dl": "791\u2013821 MHz",
+  "bw": "5\u201320 MHz",
+  "region": "Europe / EMEA"
+ },
+ {
+  "band": "n28",
+  "tech": "5G NR",
+  "duplex": "FDD",
+  "ul": "703\u2013748 MHz",
+  "dl": "758\u2013803 MHz",
+  "bw": "5\u201330 MHz",
+  "region": "India (Jio SA) / APAC / EU"
+ },
+ {
+  "band": "n38",
+  "tech": "5G NR",
+  "duplex": "TDD",
+  "ul": "2570\u20132620 MHz",
+  "dl": "2570\u20132620 MHz",
+  "bw": "10\u201340 MHz",
+  "region": "Europe / Asia"
+ },
+ {
+  "band": "n40",
+  "tech": "5G NR",
+  "duplex": "TDD",
+  "ul": "2300\u20132400 MHz",
+  "dl": "2300\u20132400 MHz",
+  "bw": "10\u2013100 MHz",
+  "region": "India / China / APAC"
+ },
+ {
+  "band": "n41",
+  "tech": "5G NR",
+  "duplex": "TDD",
+  "ul": "2496\u20132690 MHz",
+  "dl": "2496\u20132690 MHz",
+  "bw": "10\u2013100 MHz",
+  "region": "US (T-Mobile) / China"
+ },
+ {
+  "band": "n66",
+  "tech": "5G NR",
+  "duplex": "FDD",
+  "ul": "1710\u20131780 MHz",
+  "dl": "2110\u20132200 MHz",
+  "bw": "5\u201345 MHz",
+  "region": "North America"
+ },
+ {
+  "band": "n71",
+  "tech": "5G NR",
+  "duplex": "FDD",
+  "ul": "663\u2013698 MHz",
+  "dl": "617\u2013652 MHz",
+  "bw": "5\u201335 MHz",
+  "region": "US / Canada"
+ },
+ {
+  "band": "n77",
+  "tech": "5G NR",
+  "duplex": "TDD",
+  "ul": "3300\u20134200 MHz",
+  "dl": "3300\u20134200 MHz",
+  "bw": "10\u2013100 MHz",
+  "region": "Global C-Band / US / JP"
+ },
+ {
+  "band": "n78",
+  "tech": "5G NR",
+  "duplex": "TDD",
+  "ul": "3300\u20133800 MHz",
+  "dl": "3300\u20133800 MHz",
+  "bw": "10\u2013100 MHz",
+  "region": "India (Jio/Airtel) / EU / Global"
+ },
+ {
+  "band": "n79",
+  "tech": "5G NR",
+  "duplex": "TDD",
+  "ul": "4400\u20135000 MHz",
+  "dl": "4400\u20135000 MHz",
+  "bw": "40\u2013100 MHz",
+  "region": "China / Japan"
+ },
+ {
+  "band": "n257",
+  "tech": "5G mmWave",
+  "duplex": "TDD",
+  "ul": "26.5\u201329.5 GHz",
+  "dl": "26.5\u201329.5 GHz",
+  "bw": "50\u2013400 MHz",
+  "region": "US / Korea / Japan"
+ },
+ {
+  "band": "n258",
+  "tech": "5G mmWave",
+  "duplex": "TDD",
+  "ul": "24.25\u201327.5 GHz",
+  "dl": "24.25\u201327.5 GHz",
+  "bw": "50\u2013400 MHz",
+  "region": "India / Europe / APAC"
+ },
+ {
+  "band": "n260",
+  "tech": "5G mmWave",
+  "duplex": "TDD",
+  "ul": "37.0\u201340.0 GHz",
+  "dl": "37.0\u201340.0 GHz",
+  "bw": "50\u2013400 MHz",
+  "region": "US"
+ },
+ {
+  "band": "n261",
+  "tech": "5G mmWave",
+  "duplex": "TDD",
+  "ul": "27.5\u201328.35 GHz",
+  "dl": "27.5\u201328.35 GHz",
+  "bw": "50\u2013400 MHz",
+  "region": "US / Verizon"
+ },
+ {
+  "band": "B1",
+  "tech": "4G LTE",
+  "duplex": "FDD",
+  "ul": "1920\u20131980 MHz",
+  "dl": "2110\u20132170 MHz",
+  "bw": "5\u201320 MHz",
+  "region": "Global / India / Europe"
+ },
+ {
+  "band": "B3",
+  "tech": "4G LTE",
+  "duplex": "FDD",
+  "ul": "1710\u20131785 MHz",
+  "dl": "1805\u20131880 MHz",
+  "bw": "1.4\u201320 MHz",
+  "region": "Global / India / Europe"
+ },
+ {
+  "band": "B5",
+  "tech": "4G LTE",
+  "duplex": "FDD",
+  "ul": "824\u2013849 MHz",
+  "dl": "869\u2013894 MHz",
+  "bw": "1.4\u201310 MHz",
+  "region": "India (Jio) / US / APAC"
+ },
+ {
+  "band": "B7",
+  "tech": "4G LTE",
+  "duplex": "FDD",
+  "ul": "2500\u20132570 MHz",
+  "dl": "2620\u20132690 MHz",
+  "bw": "5\u201320 MHz",
+  "region": "Europe / Global"
+ },
+ {
+  "band": "B8",
+  "tech": "4G LTE",
+  "duplex": "FDD",
+  "ul": "880\u2013915 MHz",
+  "dl": "925\u2013960 MHz",
+  "bw": "1.4\u201310 MHz",
+  "region": "India (Airtel/Vi) / EU"
+ },
+ {
+  "band": "B20",
+  "tech": "4G LTE",
+  "duplex": "FDD",
+  "ul": "832\u2013862 MHz",
+  "dl": "791\u2013821 MHz",
+  "bw": "5\u201320 MHz",
+  "region": "Europe"
+ },
+ {
+  "band": "B28",
+  "tech": "4G LTE",
+  "duplex": "FDD",
+  "ul": "703\u2013748 MHz",
+  "dl": "758\u2013803 MHz",
+  "bw": "3\u201320 MHz",
+  "region": "APAC / EU / LATAM"
+ },
+ {
+  "band": "B40",
+  "tech": "4G LTE",
+  "duplex": "TDD",
+  "ul": "2300\u20132400 MHz",
+  "dl": "2300\u20132400 MHz",
+  "bw": "5\u201320 MHz",
+  "region": "India (Jio/Airtel) / APAC"
+ },
+ {
+  "band": "B41",
+  "tech": "4G LTE",
+  "duplex": "TDD",
+  "ul": "2496\u20132690 MHz",
+  "dl": "2496\u20132690 MHz",
+  "bw": "5\u201320 MHz",
+  "region": "India (Vi) / US / China"
+ }
+]

@@ -99,7 +99,7 @@ object DevRadioLabKt {
         logCard.addView(UiKit.cardTitle(activity, "LIVE LOGCAT VIEWER", UiKit.green()))
         var lastLogs = ""
         val logTv = TextView(activity).apply {
-            text = "Tap a filter below to snapshot live Android Logcat output."
+            text = "Tap a filter above to snapshot live Android Logcat output."
             setTextColor(UiKit.textSecondary(activity))
             textSize = 10f
             typeface = Typeface.MONOSPACE
@@ -209,9 +209,11 @@ object DevRadioLabKt {
 
         calcCard.addView(UiKit.buttonRow(activity,
             UiKit.neonButton(activity, "Compute", UiKit.amber()) { calcRf() },
-            UiKit.neonButton(activity, "20 dBm", UiKit.accentPrimary(activity)) { rfIn.setText("20"); calcRf() },
-            UiKit.neonButton(activity, "5G n78 50m", UiKit.green()) { rfIn.setText("3500,50"); calcRf() },
-            UiKit.neonButton(activity, "Wi-Fi 5G 20m", UiKit.accentSecondary(activity)) { rfIn.setText("5180,20"); calcRf() }
+            UiKit.neonButton(activity, "20 dBm (100mW)", UiKit.accentPrimary(activity)) { rfIn.setText("20"); calcRf() }
+        ))
+        calcCard.addView(UiKit.buttonRow(activity,
+            UiKit.neonButton(activity, "5G n78 (50m)", UiKit.green()) { rfIn.setText("3500,50"); calcRf() },
+            UiKit.neonButton(activity, "Wi-Fi 5G (20m)", UiKit.accentSecondary(activity)) { rfIn.setText("5180,20"); calcRf() }
         ))
 
         // Battery mAh <-> Wh quick converter

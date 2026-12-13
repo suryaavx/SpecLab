@@ -38,6 +38,8 @@ import com.speclab.app.kt.BatteryProKt;
 import com.speclab.app.kt.DeepDeviceInfoKt;
 import com.speclab.app.kt.InfoTabsProKt;
 import com.speclab.app.kt.NfcToolsKt;
+import com.speclab.app.kt.AppStringsKt;
+import com.speclab.app.kt.AutoUpdaterKt;
 import com.speclab.app.kt.OnboardingLangKt;
 import com.speclab.app.kt.SmartToolsKt;
 import com.speclab.app.kt.StorageLabKt;
@@ -69,6 +71,8 @@ public class MainActivity extends Activity {
     private HorizontalScrollView subTabScroll;
     private LinearLayout bottomNav;
     private TextView livePill;
+    private LinearLayout updateBanner;
+    private TextView updateBannerText;
     private TestsController testsController;
     private ToolsController toolsController;
     private TextToSpeech tts;
@@ -132,6 +136,11 @@ public class MainActivity extends Activity {
 
         if (!UiKit.prefs(this).getBoolean("onboarding_done", false)) {
             showOnboardingDialog();
+        } else {
+            AutoUpdaterKt.setBannerListener(tag -> runOnUiThread(() -> showUpdateBanner(tag)));
+            String cachedUpd = AutoUpdaterKt.getCachedUpdateTag(this);
+            if (cachedUpd != null) showUpdateBanner(cachedUpd);
+            AutoUpdaterKt.autoCheckOnLaunch(this);
         }
     }
 
@@ -193,6 +202,7 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         NfcToolsKt.enableForegroundDispatch(this);
+        AutoUpdaterKt.resumePendingInstall(this);
         liveHandler.removeCallbacks(liveRefresher);
         if (UiKit.prefs(this).getBoolean("auto_refresh", true)) liveHandler.postDelayed(liveRefresher, UiKit.refreshMs(this));
     }
@@ -266,6 +276,7 @@ public class MainActivity extends Activity {
 
     private void buildShell() {
         UiKit.applySystemBars(this);
+        AppStringsKt.applyLayoutDirection(this);
         rootLayout = new LinearLayout(this);
         rootLayout.setOrientation(LinearLayout.VERTICAL);
         rootLayout.setBackgroundColor(UiKit.bgColor(this));
@@ -313,12 +324,63 @@ public class MainActivity extends Activity {
         });
         updateLivePill();
 
+        TextView verChip = new TextView(this);
+        verChip.setText("2.0");
+        verChip.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f);
+        verChip.setTypeface(Typeface.DEFAULT_BOLD);
+        int accHdr = UiKit.accentPrimary(this);
+        verChip.setTextColor(accHdr);
+        verChip.setPadding(UiKit.dp(this, 7), UiKit.dp(this, 2), UiKit.dp(this, 7), UiKit.dp(this, 2));
+        verChip.setBackground(UiKit.roundedRect(
+                Color.argb(24, Color.red(accHdr), Color.green(accHdr), Color.blue(accHdr)),
+                Color.argb(90, Color.red(accHdr), Color.green(accHdr), Color.blue(accHdr)), 10, 1, this));
+        LinearLayout.LayoutParams vlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        vlp.leftMargin = UiKit.dp(this, 6);
+        verChip.setLayoutParams(vlp);
+
         header.addView(logo);
         header.addView(brand);
         header.addView(brandZ);
+        header.addView(verChip);
         header.addView(spacer);
         header.addView(livePill);
         rootLayout.addView(header);
+
+        // Persistent Update Reminder Banner (auto-shown whenever installed version < latest GitHub release)
+        updateBanner = new LinearLayout(this);
+        updateBanner.setOrientation(LinearLayout.HORIZONTAL);
+        updateBanner.setGravity(Gravity.CENTER_VERTICAL);
+        updateBanner.setVisibility(View.GONE);
+        int coral = UiKit.accentSecondary(this);
+        updateBanner.setBackground(UiKit.roundedRect(
+                Color.argb(UiKit.isLight(this) ? 24 : 38, Color.red(coral), Color.green(coral), Color.blue(coral)),
+                Color.argb(140, Color.red(coral), Color.green(coral), Color.blue(coral)), 16, 1, this));
+        updateBanner.setPadding(UiKit.dp(this, 14), UiKit.dp(this, 9), UiKit.dp(this, 14), UiKit.dp(this, 9));
+        LinearLayout.LayoutParams ublp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        ublp.leftMargin = UiKit.dp(this, 16);
+        ublp.rightMargin = UiKit.dp(this, 16);
+        ublp.bottomMargin = UiKit.dp(this, 8);
+        updateBanner.setLayoutParams(ublp);
+
+        updateBannerText = new TextView(this);
+        updateBannerText.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
+        updateBannerText.setTypeface(Typeface.DEFAULT_BOLD);
+        updateBannerText.setTextColor(coral);
+        updateBannerText.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        TextView updAction = new TextView(this);
+        updAction.setText(AppStringsKt.tr(this, "upd_btn_short"));
+        updAction.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
+        updAction.setTypeface(Typeface.DEFAULT_BOLD);
+        updAction.setTextColor(Color.WHITE);
+        updAction.setPadding(UiKit.dp(this, 10), UiKit.dp(this, 4), UiKit.dp(this, 10), UiKit.dp(this, 4));
+        updAction.setBackground(UiKit.roundedRect(coral, coral, 12, 0, this));
+
+        updateBanner.addView(updateBannerText);
+        updateBanner.addView(updAction);
+        updateBanner.setOnClickListener(v -> AutoUpdaterKt.openCachedOrCheckUpdate(MainActivity.this));
+        rootLayout.addView(updateBanner);
 
         subTabScroll = new HorizontalScrollView(this);
         subTabScroll.setHorizontalScrollBarEnabled(false);
@@ -348,23 +410,27 @@ public class MainActivity extends Activity {
         outerFrame.addView(rootLayout, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
-        // Instagram-style floating rounded pill dock
+        // Studio Docked Bottom Navigation Bar with crisp top divider and active tab capsules
+        LinearLayout navWrapper = new LinearLayout(this);
+        navWrapper.setOrientation(LinearLayout.VERTICAL);
+        navWrapper.setBackgroundColor(UiKit.cardColor(this));
+        navWrapper.setElevation(UiKit.dp(this, 12));
+
+        View topHairline = new View(this);
+        topHairline.setBackgroundColor(UiKit.borderColor(this));
+        topHairline.setLayoutParams(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, UiKit.dp(this, 1)));
+        navWrapper.addView(topHairline);
+
         bottomNav = new LinearLayout(this);
         bottomNav.setOrientation(LinearLayout.HORIZONTAL);
         bottomNav.setGravity(Gravity.CENTER_VERTICAL);
-        int pillBg = UiKit.isLight(this) ? Color.parseColor("#FFFFFF") : UiKit.cardColor(this);
-        int pillStroke = UiKit.isLight(this) ? Color.parseColor("#E2E8F0") : UiKit.borderColor(this);
-        bottomNav.setBackground(UiKit.roundedRect(pillBg, pillStroke, 32, 1, this));
-        bottomNav.setElevation(UiKit.dp(this, 10));
-        bottomNav.setPadding(UiKit.dp(this, 8), UiKit.dp(this, 7), UiKit.dp(this, 8), UiKit.dp(this, 7));
+        bottomNav.setPadding(UiKit.dp(this, 10), UiKit.dp(this, 8), UiKit.dp(this, 10), UiKit.dp(this, 10));
+        navWrapper.addView(bottomNav);
 
         FrameLayout.LayoutParams dockLp = new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
                 Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
-        dockLp.leftMargin = UiKit.dp(this, 18);
-        dockLp.rightMargin = UiKit.dp(this, 18);
-        dockLp.bottomMargin = UiKit.dp(this, 12);
-        outerFrame.addView(bottomNav, dockLp);
+        outerFrame.addView(navWrapper, dockLp);
 
         setContentView(outerFrame);
         refreshNavBars();
@@ -374,10 +440,11 @@ public class MainActivity extends Activity {
         subTabScroll.setVisibility(currentTab == 0 ? View.VISIBLE : View.GONE);
         subTabBar.removeAllViews();
         int accent = UiKit.accentPrimary(this);
-        for (int i = 0; i < infoTabs.length; i++) {
+        String[] localizedInfoTabs = AppStringsKt.infoSubTabs(this);
+        for (int i = 0; i < localizedInfoTabs.length; i++) {
             final int idx = i;
             TextView chip = new TextView(this);
-            chip.setText(infoTabs[i]);
+            chip.setText(localizedInfoTabs[i]);
             boolean sel = (i == currentInfoSub);
             chip.setTextColor(sel ? (UiKit.isLight(this) ? Color.WHITE : Color.parseColor("#080C16")) : UiKit.textSecondary(this));
             chip.setTypeface(Typeface.DEFAULT_BOLD);
@@ -412,22 +479,40 @@ public class MainActivity extends Activity {
             item.setContentDescription(navLabels[i]);
             item.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
+            item.setGravity(Gravity.CENTER_HORIZONTAL | Gravity.CENTER_VERTICAL);
             LinearLayout iconPill = new LinearLayout(this);
             iconPill.setGravity(Gravity.CENTER);
-            iconPill.setPadding(UiKit.dp(this, 22), UiKit.dp(this, 10), UiKit.dp(this, 22), UiKit.dp(this, 10));
+            LinearLayout.LayoutParams pillLp = new LinearLayout.LayoutParams(UiKit.dp(this, 56), UiKit.dp(this, 30));
+            pillLp.gravity = Gravity.CENTER_HORIZONTAL;
+            iconPill.setLayoutParams(pillLp);
             if (sel) {
                 int pillFill = UiKit.isLight(this)
-                        ? Color.argb(28, Color.red(accent), Color.green(accent), Color.blue(accent))
+                        ? Color.argb(30, Color.red(accent), Color.green(accent), Color.blue(accent))
                         : Color.argb(44, Color.red(accent), Color.green(accent), Color.blue(accent));
-                iconPill.setBackground(UiKit.roundedRect(pillFill, 0, 24, 0, this));
+                iconPill.setBackground(UiKit.roundedRect(pillFill, 0, 16, 0, this));
                 OnboardingLangKt.animatePillPop(iconPill);
             }
-            int iconCol = sel ? accent : (UiKit.isLight(this) ? Color.parseColor("#1E293B") : UiKit.textSecondary(this));
+            int iconCol = sel ? accent : UiKit.textSecondary(this);
             UiKit.NavIconView icon = new UiKit.NavIconView(this, i, iconCol);
-            icon.setLayoutParams(new LinearLayout.LayoutParams(UiKit.dp(this, 24), UiKit.dp(this, 24)));
+            icon.setLayoutParams(new LinearLayout.LayoutParams(UiKit.dp(this, 20), UiKit.dp(this, 20)));
             iconPill.addView(icon);
 
+            TextView navLbl = new TextView(this);
+            navLbl.setText(navLabels[i]);
+            navLbl.setGravity(Gravity.CENTER);
+            navLbl.setSingleLine(true);
+            navLbl.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            navLbl.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f);
+            navLbl.setTypeface(sel ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
+            navLbl.setTextColor(sel ? accent : UiKit.textSecondary(this));
+            LinearLayout.LayoutParams lblLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            lblLp.gravity = Gravity.CENTER_HORIZONTAL;
+            lblLp.topMargin = UiKit.dp(this, 3);
+            navLbl.setLayoutParams(lblLp);
+
             item.addView(iconPill);
+            item.addView(navLbl);
             item.setOnClickListener(v -> {
                 int dir = idx - currentTab;
                 if (currentTab == 1 && idx != 1) testsController.cleanup();
@@ -450,12 +535,31 @@ public class MainActivity extends Activity {
         else renderSettingsTab();
     }
 
+    private void openToolDirectly(int packIdx) {
+        if (toolsController != null) toolsController.openPack(packIdx);
+        currentTab = 2;
+        refreshNavBars();
+        renderCurrentTab();
+        OnboardingLangKt.animateTabSlide(contentContainer, 1);
+    }
+
     private void renderOverviewDashboard() {
         int accent = UiKit.accentPrimary(this);
         boolean showGauges = UiKit.prefs(this).getBoolean("card_gauges", true);
         boolean showKpi = UiKit.prefs(this).getBoolean("card_kpi", true);
         boolean showDevice = UiKit.prefs(this).getBoolean("card_device", true);
         int pinnedGraph = UiKit.prefs(this).getInt("pinned_graph", 1);
+
+        // SpecLab 2.0 Material 3 Bento Hero + Quick-Launch Suite
+        LinearLayout bentoBanner = UiKit.card(this, accent);
+        bentoBanner.addView(UiKit.cardTitle(this, "SPECLAB STUDIO  •  " + Build.MANUFACTURER.toUpperCase(Locale.US) + " " + Build.MODEL, accent));
+        bentoBanner.addView(UiKit.buttonRow(this,
+                UiKit.neonButton(this, "3D GPU Bench", accent, v -> openToolDirectly(29)),
+                UiKit.neonButton(this, "Hardware DB (65K)", UiKit.accentSecondary(this), v -> openToolDirectly(30))));
+        bentoBanner.addView(UiKit.buttonRow(this,
+                UiKit.neonButton(this, "Studio Calibration", UiKit.green(), v -> openToolDirectly(31)),
+                UiKit.neonButton(this, "Floating HUD", UiKit.amber(), v -> openToolDirectly(27))));
+        contentContainer.addView(bentoBanner);
 
         if (showGauges) {
             LinearLayout hero = UiKit.card(this, accent);
@@ -782,28 +886,28 @@ public class MainActivity extends Activity {
 
         // 1. APPEARANCE & THEMES (Visual Theme Preview Cards + 8 Circular Color Swatches + Text Size + App Icon)
         LinearLayout prefCard = UiKit.card(this, accent);
-        prefCard.addView(UiKit.cardTitle(this, "APPEARANCE & THEMES", accent));
+        prefCard.addView(UiKit.cardTitle(this, AppStringsKt.tr(this, "appearance"), accent));
 
         prefCard.addView(UiKit.subLabel(this, "Theme Style"));
         int theme = UiKit.prefs(this).getInt("theme_mode", 2);
         prefCard.addView(UiKit.buttonRow(this,
-                UiKit.themePreviewCard(this, "Neon Dark", Color.parseColor("#080C16"), Color.parseColor("#162038"),
-                        Color.parseColor("#00F0FF"), theme == 0, accent, v -> setThemeMode(0)),
+                UiKit.themePreviewCard(this, "Obsidian", Color.parseColor("#0B0E13"), Color.parseColor("#151B24"),
+                        Color.parseColor("#2DD4BF"), theme == 0, accent, v -> setThemeMode(0)),
                 UiKit.themePreviewCard(this, "AMOLED", Color.parseColor("#000000"), Color.parseColor("#111622"),
                         Color.parseColor("#00FF9D"), theme == 1, accent, v -> {
                             UiKit.prefs(this).edit().putInt("refresh_ms", 3000).apply();
                             setThemeMode(1);
                         })));
         prefCard.addView(UiKit.buttonRow(this,
-                UiKit.themePreviewCard(this, "Light", Color.parseColor("#F4F7FB"), Color.parseColor("#FFFFFF"),
-                        Color.parseColor("#0284C7"), theme == 2, accent, v -> setThemeMode(2)),
+                UiKit.themePreviewCard(this, "Studio Light", Color.parseColor("#F6F4EF"), Color.parseColor("#FFFFFF"),
+                        Color.parseColor("#0D9488"), theme == 2, accent, v -> setThemeMode(2)),
                 UiKit.themePreviewCard(this, "Midnight", Color.parseColor("#0F172A"), Color.parseColor("#273449"),
                         Color.parseColor("#F59E0B"), theme == 3, accent, v -> setThemeMode(3))));
 
         prefCard.addView(UiKit.subLabel(this, "Accent Color"));
         int accIdx = UiKit.prefs(this).getInt("accent_idx", 0);
         prefCard.addView(UiKit.buttonRow(this,
-                UiKit.colorSwatch(this, "Cyan", Color.parseColor("#00F0FF"), accIdx == 0, v -> setAccent(0)),
+                UiKit.colorSwatch(this, "Teal", Color.parseColor("#0D9488"), accIdx == 0, v -> setAccent(0)),
                 UiKit.colorSwatch(this, "Emerald", Color.parseColor("#00FF9D"), accIdx == 1, v -> setAccent(1)),
                 UiKit.colorSwatch(this, "Orange", Color.parseColor("#FF7A00"), accIdx == 2, v -> setAccent(2)),
                 UiKit.colorSwatch(this, "Violet", Color.parseColor("#A855F7"), accIdx == 3, v -> setAccent(3))));
@@ -851,6 +955,7 @@ public class MainActivity extends Activity {
         dispCard.addView(UiKit.settingToggleRow(this, "Keep Screen Awake", "Prevent sleep during benchmarks & live monitoring", keepOn, accent, v -> {
             UiKit.prefs(this).edit().putBoolean("keep_screen_on", !keepOn).apply();
             UiKit.applySystemBars(this);
+        AppStringsKt.applyLayoutDirection(this);
             renderCurrentTab();
         }));
         dispCard.addView(UiKit.rowDivider(this));
@@ -967,6 +1072,12 @@ public class MainActivity extends Activity {
             renderCurrentTab();
         }));
         legalCard.addView(UiKit.rowDivider(this));
+        boolean autoUpd = UiKit.prefs(this).getBoolean("auto_check_updates", true);
+        legalCard.addView(UiKit.settingToggleRow(this, AppStringsKt.tr(this, "auto_check_updates"), AppStringsKt.tr(this, "auto_check_sub"), autoUpd, greenCol, v -> {
+            UiKit.prefs(this).edit().putBoolean("auto_check_updates", !autoUpd).apply();
+            renderCurrentTab();
+        }));
+        legalCard.addView(UiKit.rowDivider(this));
         legalCard.addView(UiKit.kvRow(this, "App Version", getAppVersionLabel()));
         legalCard.addView(UiKit.kvRow(this, "Package ID", getPackageName()));
         legalCard.addView(UiKit.kvRow(this, "Compatibility", "Android 5.0–15+ (API 21–34)"));
@@ -982,7 +1093,7 @@ public class MainActivity extends Activity {
                     }
                 }),
                 UiKit.neonButton(this, "Clear Cache", UiKit.amber(), v -> clearAppCache()),
-                UiKit.neonButton(this, "Check Updates", greenCol, v -> checkGitHubUpdates())));
+                UiKit.neonButton(this, AppStringsKt.tr(this, "check_updates"), greenCol, v -> checkGitHubUpdates())));
         legalCard.addView(UiKit.buttonRow(this,
                 UiKit.neonButton(this, "Privacy Policy", greenCol, v -> showPrivacyPolicy()),
                 UiKit.neonButton(this, "Onboarding", accent, v -> showOnboardingDialog()),
@@ -1000,49 +1111,26 @@ public class MainActivity extends Activity {
         }
     }
 
+    private static int compareSemVer(String a, String b) {
+        String[] pa = a.replaceAll("[^0-9.]", "").split("\\.");
+        String[] pb = b.replaceAll("[^0-9.]", "").split("\\.");
+        int len = Math.max(pa.length, pb.length);
+        for (int i = 0; i < len; i++) {
+            int va = i < pa.length && !pa[i].isEmpty() ? Integer.parseInt(pa[i]) : 0;
+            int vb = i < pb.length && !pb[i].isEmpty() ? Integer.parseInt(pb[i]) : 0;
+            if (va != vb) return Integer.compare(va, vb);
+        }
+        return 0;
+    }
+
+    private void showUpdateBanner(String latestTag) {
+        if (updateBanner == null || updateBannerText == null) return;
+        updateBannerText.setText(AppStringsKt.tr(this, "upd_banner_prefix") + latestTag);
+        updateBanner.setVisibility(View.VISIBLE);
+    }
+
     private void checkGitHubUpdates() {
-        Toast.makeText(this, "Checking GitHub Releases...", Toast.LENGTH_SHORT).show();
-        new Thread(() -> {
-            try {
-                java.net.URL url = new java.net.URL("https://api.github.com/repos/suryaavx/SpecLab/releases/latest");
-                java.net.HttpURLConnection conn = (java.net.HttpURLConnection) url.openConnection();
-                conn.setRequestMethod("GET");
-                conn.setConnectTimeout(6000);
-                conn.setReadTimeout(6000);
-                conn.setRequestProperty("Accept", "application/vnd.github+json");
-                conn.setRequestProperty("User-Agent", "SpecLab-Android");
-                int code = conn.getResponseCode();
-                if (code != 200) throw new Exception("HTTP " + code);
-                java.io.BufferedReader br = new java.io.BufferedReader(new java.io.InputStreamReader(conn.getInputStream()));
-                StringBuilder sb = new StringBuilder();
-                String line;
-                while ((line = br.readLine()) != null) sb.append(line);
-                br.close();
-                org.json.JSONObject obj = new org.json.JSONObject(sb.toString());
-                String latestTag = obj.optString("tag_name", "").trim();
-                String htmlUrl = obj.optString("html_url", "https://github.com/suryaavx/SpecLab/releases");
-                String currentVer = getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
-                String cleanLatest = latestTag.startsWith("v") ? latestTag.substring(1) : latestTag;
-                boolean newer = !cleanLatest.isEmpty() && !cleanLatest.equals(currentVer);
-                liveHandler.post(() -> {
-                    AlertDialog.Builder dlg = new AlertDialog.Builder(MainActivity.this);
-                    if (newer) {
-                        dlg.setTitle("Update Available: " + latestTag)
-                           .setMessage("Installed: v" + currentVer + "\nLatest on GitHub: " + latestTag + "\n\nOpen GitHub Releases to download the latest signed APK?")
-                           .setPositiveButton("Open GitHub", (d, w) -> startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(htmlUrl))))
-                           .setNegativeButton("Later", null);
-                    } else {
-                        dlg.setTitle("SpecLab is Up to Date")
-                           .setMessage("You are running v" + currentVer + " (latest GitHub release: " + (latestTag.isEmpty() ? "v" + currentVer : latestTag) + ").")
-                           .setPositiveButton("View Releases", (d, w) -> startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(htmlUrl))))
-                           .setNegativeButton("Close", null);
-                    }
-                    dlg.show();
-                });
-            } catch (Exception e) {
-                liveHandler.post(() -> Toast.makeText(MainActivity.this, "Update check failed: " + e.getMessage(), Toast.LENGTH_LONG).show());
-            }
-        }).start();
+        AutoUpdaterKt.checkForUpdates(this, false);
     }
 
     private void clearAppCache() {

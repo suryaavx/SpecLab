@@ -317,6 +317,7 @@ object BenchmarkSuiteKt {
                 endTemp = HardwareCollector.getCpuTempCelsius(ctx)
                 compositeScore = (singleScore + multiScore + (cryptoMbSec * 4).toInt() + (memMbSec * 0.25).toInt())
                 lastStatus = String.format(Locale.US, "Completed in %.2fs — Score: %d (%s)", totalSec, compositeScore, tierLabel(compositeScore))
+                BenchHistoryKt.record(ctx, "CPU", compositeScore.toFloat(), " pts", (endTemp - startTemp), "°C", totalSec, "S:$singleScore M:$multiScore")
             } catch (e: Throwable) {
                 lastStatus = "Benchmark error: ${e.message}"
             } finally {

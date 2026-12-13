@@ -5,6 +5,7 @@ import android.app.AlertDialog
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Typeface
 import android.os.Build
@@ -17,6 +18,7 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
+import com.speclab.app.ReportContentProvider
 import com.speclab.app.UiKit
 import java.io.BufferedReader
 import java.io.File
@@ -446,28 +448,88 @@ object RootLabKt {
             setPadding(0, 0, 0, UiKit.dp(activity, 6))
         }
         frzCard.addView(pkgInput)
+        frzCard.addView(UiKit.buttonRow(activity,
+            UiKit.neonButton(activity, "Pick Installed App", accent) {
+                val apps = pm.getInstalledApplications(0)
+                    .map { app -> Pair(pm.getApplicationLabel(app).toString(), app.packageName) }
+                    .sortedBy { it.first.lowercase(Locale.US) }
+                val labels = apps.map { "${it.first}\n${it.second}" }.toTypedArray()
+                AlertDialog.Builder(activity)
+                    .setTitle("Select App (${apps.size})")
+                    .setItems(labels) { _, which ->
+                        val chosen = apps[which]
+                        pkgInput.setText(chosen.second)
+                        frzStatus.text = "Selected: ${chosen.first} (${chosen.second})"
+                        frzStatus.setTextColor(accent)
+                    }
+                    .setNegativeButton("Cancel", null)
+                    .show()
+            },
+            UiKit.neonButton(activity, "Extract APK", UiKit.green()) {
+                val pkg = pkgInput.text.toString().trim()
+                if (pkg.isEmpty()) { frzStatus.text = "Pick or enter a package name first."; return@neonButton }
+                frzStatus.text = "Extracting base.apk for $pkg..."
+                Thread {
+                    try {
+                        val ai = pm.getApplicationInfo(pkg, 0)
+                        val src = File(ai.sourceDir)
+                        val outDir = File(activity.cacheDir, "reports").apply { mkdirs() }
+                        val outFile = File(outDir, "${pkg.replace('.', '_')}.apk")
+                        src.copyTo(outFile, overwrite = true)
+                        val uri = ReportContentProvider.getUriForFile(outFile)
+                        handler.post {
+                            frzStatus.text = String.format(Locale.US, "Extracted %.2f MB → %s", outFile.length() / 1048576.0, outFile.name)
+                            frzStatus.setTextColor(UiKit.green())
+                            val share = Intent(Intent.ACTION_SEND).apply {
+                                type = "application/vnd.android.package-archive"
+                                putExtra(Intent.EXTRA_STREAM, uri)
+                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                            }
+                            activity.startActivity(Intent.createChooser(share, "Share / Save $pkg APK"))
+                        }
+                    } catch (e: Throwable) {
+                        handler.post {
+                            frzStatus.text = "APK Extract failed: ${e.message}"
+                            frzStatus.setTextColor(UiKit.red())
+                        }
+                    }
+                }.start()
+            }
+        ))
         frzCard.addView(frzStatus)
         frzCard.addView(UiKit.buttonRow(activity,
             UiKit.neonButton(activity, "Freeze (su)", UiKit.red()) {
-                val p = pkgInput.text.toString().trim()
-                if (p.isEmpty()) { frzStatus.text = "Enter a valid package name first."; return@neonButton }
-                runRootAction(activity, "pm disable-user --user 0 $p", frzStatus)
+                val pkg = pkgInput.text.toString().trim()
+                if (pkg.isEmpty()) { frzStatus.text = "Pick or enter a package name first."; return@neonButton }
+                runRootAction(activity, "pm disable-user --user 0 $pkg", frzStatus)
             },
             UiKit.neonButton(activity, "Unfreeze (su)", UiKit.green()) {
-                val p = pkgInput.text.toString().trim()
-                if (p.isEmpty()) { frzStatus.text = "Enter a valid package name first."; return@neonButton }
-                runRootAction(activity, "pm enable $p", frzStatus)
+                val pkg = pkgInput.text.toString().trim()
+                if (pkg.isEmpty()) { frzStatus.text = "Pick or enter a package name first."; return@neonButton }
+                runRootAction(activity, "pm enable $pkg", frzStatus)
             }
         ))
         frzCard.addView(UiKit.buttonRow(activity,
             UiKit.neonButton(activity, "Force Stop (su)", UiKit.amber()) {
-                val p = pkgInput.text.toString().trim()
-                if (p.isEmpty()) { frzStatus.text = "Enter a valid package name first."; return@neonButton }
-                runRootAction(activity, "am force-stop $p && echo 'Force stopped $p'", frzStatus)
+                val pkg = pkgInput.text.toString().trim()
+                if (pkg.isEmpty()) { frzStatus.text = "Pick or enter a package name first."; return@neonButton }
+                runRootAction(activity, "am force-stop $pkg && echo 'Force stopped $pkg'", frzStatus)
             },
-            UiKit.neonButton(activity, "Copy ADB", accent) {
-                val p = pkgInput.text.toString().trim().ifEmpty { "<package.name>" }
-                copyText(activity, "ADB Debloat", "adb shell pm uninstall -k --user 0 $p")
+            UiKit.neonButton(activity, "Clear Data (su)", UiKit.red()) {
+                val pkg = pkgInput.text.toString().trim()
+                if (pkg.isEmpty()) { frzStatus.text = "Pick or enter a package name first."; return@neonButton }
+                confirmRootCmd(activity, "Clear App Data ($pkg)", "pm clear $pkg", frzStatus)
+            }
+        ))
+        frzCard.addView(UiKit.buttonRow(activity,
+            UiKit.neonButton(activity, "Backup Splits (su)", sec) {
+                val pkg = pkgInput.text.toString().trim()
+                if (pkg.isEmpty()) { frzStatus.text = "Pick or enter a package name first."; return@neonButton }
+                runRootAction(activity, "mkdir -p /sdcard/Download/SpecLab_APKs/$pkg && cp \$(pm path $pkg | cut -d: -f2) /sdcard/Download/SpecLab_APKs/$pkg/ && ls -lh /sdcard/Download/SpecLab_APKs/$pkg/", frzStatus)
+            },
+            UiKit.neonButton(activity, "Copy ADB Cmd", accent) {
+                val pkg = pkgInput.text.toString().trim().ifEmpty { "<package.name>" }
+                copyText(activity, "ADB Debloat", "adb shell pm uninstall -k --user 0 $pkg")
             }
         ))
         root.addView(frzCard)

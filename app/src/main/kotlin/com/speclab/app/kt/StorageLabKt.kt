@@ -186,6 +186,7 @@ object StorageLabKt {
                     val rndSec = ((System.nanoTime() - t2) / 1e9).coerceAtLeast(0.001)
                     val rndIops = (512.0 / rndSec).toInt()
                     val totalSec = writeSec + readSec + rndSec
+                    BenchHistoryKt.record(activity, "STORAGE", seqReadMb.toFloat(), " MB/s", seqWriteMb.toFloat(), " MB/s", totalSec, "${sizeMb}MB • $rndIops IOPS")
 
                     val tier = when {
                         seqReadMb >= 2600 -> "UFS 4.0 Flagship Tier"

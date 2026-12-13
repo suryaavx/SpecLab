@@ -2,7 +2,6 @@ package com.speclab.app.kt
 
 import android.app.Activity
 import android.app.AlertDialog
-import android.Manifest
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -155,15 +154,9 @@ object InfoTabsProKt {
                     listBox.removeAllViews()
                     listBox.addView(UiKit.kvRow(activity, "Status", "Rescanning packages in background...", amber))
                     Thread {
-                        try {
-                            val fresh = loadAllApps(activity.applicationContext)
-                            cachedApps = fresh
-                            activity.runOnUiThread { bindApps(fresh) }
-                        } catch (e: Exception) {
-                            activity.runOnUiThread {
-                                showAppScanError(activity, listHeaderHost, listBox, e.message ?: "Unknown error")
-                            }
-                        }
+                        val fresh = loadAllApps(activity)
+                        cachedApps = fresh
+                        activity.runOnUiThread { bindApps(fresh) }
                     }.start()
                 }
             ))
@@ -197,7 +190,7 @@ object InfoTabsProKt {
                 listBox.removeAllViews()
                 val slice = if (filtered.size > pageLimit) filtered.subList(0, pageLimit) else filtered
                 for (app in slice) {
-                    listBox.addView(buildAppRow(activity, app, accent, green, amber))
+                    listBox.addView(buildAppRow(activity, app, accent, sec, green, amber))
                 }
                 if (filtered.size > pageLimit) {
                     val remaining = filtered.size - pageLimit
@@ -269,35 +262,16 @@ object InfoTabsProKt {
             heroHost.addView(loadingCard)
             listHeaderHost.addView(UiKit.cardTitle(activity, "LOADING APPS...", sec))
             Thread {
-                try {
-                    val loaded = loadAllApps(activity.applicationContext)
-                    cachedApps = loaded
-                    activity.runOnUiThread { bindApps(loaded) }
-                } catch (e: Exception) {
-                    activity.runOnUiThread {
-                        showAppScanError(activity, listHeaderHost, listBox, e.message ?: "Unknown error")
-                    }
-                }
+                val loaded = loadAllApps(activity)
+                cachedApps = loaded
+                activity.runOnUiThread { bindApps(loaded) }
             }.start()
         }
 
         return root
     }
 
-    private fun showAppScanError(
-        activity: Activity,
-        listHeaderHost: LinearLayout,
-        listBox: LinearLayout,
-        message: String
-    ) {
-        if (activity.isFinishing) return
-        listHeaderHost.removeAllViews()
-        listHeaderHost.addView(UiKit.cardTitle(activity, "APP SCAN FAILED", UiKit.red()))
-        listBox.removeAllViews()
-        listBox.addView(UiKit.kvRow(activity, "Error", message, UiKit.red()))
-    }
-
-    private fun buildAppRow(activity: Activity, app: AppEntry, accent: Int, green: Int, amber: Int): View {
+    private fun buildAppRow(activity: Activity, app: AppEntry, accent: Int, sec: Int, green: Int, amber: Int): View {
         val row = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
             val p = UiKit.dp(activity, 10)
@@ -509,9 +483,7 @@ object InfoTabsProKt {
                     splitCount = splitCnt
                 ))
             }
-        } catch (e: Exception) {
-            throw IllegalStateException("Could not enumerate installed apps", e)
-        }
+        } catch (_: Throwable) {}
         return result
     }
 
@@ -907,32 +879,18 @@ object InfoTabsProKt {
         if (tm != null) {
             val cellCard = UiKit.card(activity, green)
             cellCard.addView(UiKit.cardTitle(activity, "CELLULAR & SIM STACK", green))
-            val hasPhonePermission = Build.VERSION.SDK_INT < 23 ||
-                    activity.checkSelfPermission(Manifest.permission.READ_PHONE_STATE) == PackageManager.PERMISSION_GRANTED
-            if (!hasPhonePermission) {
-                cellCard.addView(UiKit.kvRow(activity, "Phone State", "Optional permission not granted"))
-            } else {
-                try {
-                    cellCard.addView(UiKit.kvRow(activity, "Network Operator", tm.networkOperatorName.ifEmpty { "None / No SIM" }, green))
-                    cellCard.addView(UiKit.kvRow(activity, "SIM Operator", tm.simOperatorName.ifEmpty { "None" }))
-                    cellCard.addView(UiKit.kvRow(activity, "Country ISO", tm.networkCountryIso.uppercase(Locale.US).ifEmpty { "N/A" }))
-                    cellCard.addView(UiKit.kvRow(activity, "SIM State", when (tm.simState) {
-                        TelephonyManager.SIM_STATE_READY -> "READY"
-                        TelephonyManager.SIM_STATE_ABSENT -> "ABSENT"
-                        TelephonyManager.SIM_STATE_PIN_REQUIRED -> "PIN REQUIRED"
-                        else -> "State ${tm.simState}"
-                    }))
-                    cellCard.addView(UiKit.kvRow(activity, "Roaming", if (tm.isNetworkRoaming) "Yes (Roaming)" else "No (Home Network)"))
-                    if (Build.VERSION.SDK_INT >= 23) {
-                        val slotCount = if (Build.VERSION.SDK_INT >= 30) tm.activeModemCount else {
-                            @Suppress("DEPRECATION")
-                            tm.phoneCount
-                        }
-                        cellCard.addView(UiKit.kvRow(activity, "Active SIM Slots", "$slotCount slot(s)"))
-                    }
-                } catch (_: SecurityException) {
-                    cellCard.addView(UiKit.kvRow(activity, "Phone State", "Access restricted by Android"))
-                }
+            cellCard.addView(UiKit.kvRow(activity, "Network Operator", tm.networkOperatorName.ifEmpty { "None / No SIM" }, green))
+            cellCard.addView(UiKit.kvRow(activity, "SIM Operator", tm.simOperatorName.ifEmpty { "None" }))
+            cellCard.addView(UiKit.kvRow(activity, "Country ISO", tm.networkCountryIso.uppercase(Locale.US).ifEmpty { "N/A" }))
+            cellCard.addView(UiKit.kvRow(activity, "SIM State", when (tm.simState) {
+                TelephonyManager.SIM_STATE_READY -> "READY"
+                TelephonyManager.SIM_STATE_ABSENT -> "ABSENT"
+                TelephonyManager.SIM_STATE_PIN_REQUIRED -> "PIN REQUIRED"
+                else -> "State ${tm.simState}"
+            }))
+            cellCard.addView(UiKit.kvRow(activity, "Roaming", if (tm.isNetworkRoaming) "Yes (Roaming)" else "No (Home Network)"))
+            if (Build.VERSION.SDK_INT >= 23) {
+                cellCard.addView(UiKit.kvRow(activity, "Active SIM Slots", "${tm.phoneCount} slot(s)"))
             }
             root.addView(cellCard)
         }
