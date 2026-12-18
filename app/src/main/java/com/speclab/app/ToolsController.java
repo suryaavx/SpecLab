@@ -55,6 +55,8 @@ import com.speclab.app.kt.ScreenOledLabKt;
 import com.speclab.app.kt.ToolGuidesKt;
 import com.speclab.app.kt.ToolIconView;
 import com.speclab.app.kt.UtilitiesV4Kt;
+import com.speclab.app.kt.LinuxTerminalActivity;
+import com.speclab.app.kt.MotionKitKt;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -257,7 +259,7 @@ public class ToolsController {
                         default: root.addView(MegaToolsV3Kt.buildHttpTlsLabView(activity)); break;
                     }
                     if (root.getChildCount() > 1 && root.getChildAt(1) instanceof ViewGroup) {
-                        OnboardingLangKt.animateContentEntrance((ViewGroup) root.getChildAt(1));
+                        MotionKitKt.animateCardCascade((ViewGroup) root.getChildAt(1));
                     }
                 }
             }
@@ -277,13 +279,25 @@ public class ToolsController {
         };
 
         TextView hubHdr = new TextView(activity);
-        hubHdr.setText("SPECLAB 2.0 MEGA STUDIO  •  44 MODULES");
+        hubHdr.setText("SPECLAB 2.1 STUDIO  •  45 MODULES");
         hubHdr.setTextSize(11f);
         hubHdr.setTypeface(Typeface.DEFAULT_BOLD);
         hubHdr.setLetterSpacing(0.08f);
         hubHdr.setTextColor(UiKit.textSecondary(activity));
         hubHdr.setPadding(UiKit.dp(activity, 4), 0, 0, UiKit.dp(activity, 8));
         root.addView(hubHdr);
+
+        // Featured Linux Terminal Hero Card (Termux-style BusyBox 1.37 + Alpine 3.21)
+        LinearLayout termCard = UiKit.card(activity, UiKit.green());
+        termCard.addView(UiKit.cardTitle(activity, "LINUX TERMINAL", UiKit.green()));
+        TextView termSub = new TextView(activity);
+        termSub.setText("Local BusyBox ash + Alpine 3.21 shell with multi-session tabs and hardware keys.");
+        termSub.setTextSize(12f);
+        termSub.setTextColor(UiKit.textSecondary(activity));
+        termCard.addView(termSub);
+        termCard.addView(UiKit.neonButton(activity, "Open Terminal", UiKit.green(), v ->
+                activity.startActivity(new Intent(activity, LinuxTerminalActivity.class))));
+        root.addView(termCard);
 
         android.widget.HorizontalScrollView filterScroll = new android.widget.HorizontalScrollView(activity);
         filterScroll.setHorizontalScrollBarEnabled(false);

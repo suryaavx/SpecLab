@@ -543,7 +543,7 @@ object OnboardingLangKt {
                     animatePillPop(logo)
 
                     val verBadge = TextView(activity).apply {
-                        text = "SpecLab v2.0.0.0  •  44-Module Studio Suite"
+                        text = "SpecLab v2.1.0.0  •  Studio Diagnostics Suite"
                         textSize = 11.5f
                         typeface = Typeface.DEFAULT_BOLD
                         setTextColor(acc)

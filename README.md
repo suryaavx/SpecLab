@@ -5,13 +5,13 @@
 ![Android](https://img.shields.io/badge/Android-5.0%2B-3DDC84?logo=android&logoColor=white)
 ![Language](https://img.shields.io/badge/Java%20%2B%20Kotlin-7F52FF)
 ![License](https://img.shields.io/badge/License-MIT-blue)
-![Version](https://img.shields.io/badge/Version-v2.0.0.0-0D9488)
+![Version](https://img.shields.io/badge/Version-v2.1.0.0-0D9488)
 
 SpecLab is a privacy-focused Android suite for hardware inspection, device benchmarking, network and RF analysis, storage checks, and developer utilities. It runs locally, uses no ad or analytics SDKs, and includes offline engineering reference data and calibration assets.
 
 - **Package:** `com.speclab.app`
-- **Version:** `2.0.0.0`
-- **Build:** `43`
+- **Version:** `2.1.0.0`
+- **Build:** `47`
 - **Minimum Android:** 5.0 (API 21)
 - **Target Android:** API 34
 - **Architecture:** Java and Kotlin
@@ -27,7 +27,7 @@ SpecLab is a privacy-focused Android suite for hardware inspection, device bench
   <img src="docs/screenshots/Screenshot_2026-12-10-14-24-58-808_com.speclab.app.jpg" alt="SpecLab appearance settings" width="220">
 </p>
 
-## What's in v2.0.0.0
+## What's in v2.1.0.0
 
 ### Studio experience
 
@@ -35,7 +35,9 @@ SpecLab is a privacy-focused Android suite for hardware inspection, device bench
 - Emerald-teal and warm-coral accents
 - 22 dp cards, capsule actions, docked navigation, and alternate launcher icons
 - Eight interface languages, including Arabic with automatic RTL layout
-- 44 tool modules with unique icons and in-app guides
+- Tool modules with unique icons and in-app guides
+- Linux Terminal with an Alpine Linux ARM64 root filesystem and bundled BusyBox/APK tools
+- Quick Lab Dock and Battery & Thermal home-screen widgets
 
 ### Hardware and diagnostics
 
@@ -43,6 +45,7 @@ SpecLab is a privacy-focused Android suite for hardware inspection, device bench
 - 3D GPU benchmark, frame pacing, thermal stress, and benchmark history
 - OLED/display charts, audio calibration, NFC, USB OTG, gamepad, and motion tools
 - Screen, touch, microphone, speaker, flashlight, vibration, and biometric tests
+- Additional motion, battery, thermal, and benchmark tools
 
 ### Network and RF
 
@@ -52,7 +55,7 @@ SpecLab is a privacy-focused Android suite for hardware inspection, device bench
 
 ### Offline references
 
-The app packages approximately 54 MB of local assets:
+The app packages offline reference and calibration assets, plus an Alpine Linux ARM64 root filesystem:
 
 - MAC OUI, USB vendor/product, PCI-SIG, IANA port, Bluetooth SIG, and MCC/MNC databases
 - A 64-chip SoC catalog
@@ -81,14 +84,14 @@ The app packages approximately 54 MB of local assets:
 
 Download the latest release from [GitHub Releases](https://github.com/suryaavx/SpecLab/releases).
 
-1. Download `SpecLab-v2.0.0.0.apk`, or extract the APK from `SpecLab-v2.0.0.0-APK.zip`.
+1. Download `SpecLab-v2.1.0.0.apk`, or extract the APK from `SpecLab-v2.1.0.0-APK.zip`.
 2. On Android, enable **Install unknown apps** for the app used to open the APK.
 3. Open the APK and complete installation.
 
 To verify the release APK:
 
 ```bash
-apksigner verify --print-certs SpecLab-v2.0.0.0.apk
+apksigner verify --print-certs SpecLab-v2.1.0.0.apk
 ```
 
 Release certificate SHA-256:
@@ -132,7 +135,7 @@ chmod +x scripts/build.sh
 ./scripts/build.sh
 ```
 
-The script creates `SpecLab-v2.0.0.0.apk` in the repository root. If no signing keystore is present, it produces an unsigned aligned APK.
+The script creates `SpecLab-v2.1.0.0.apk` in the repository root. If no signing keystore is present, it produces an unsigned aligned APK.
 
 To build through GitHub Actions, see [`.github/workflows/build.yml`](.github/workflows/build.yml). The standalone script is [`scripts/build.sh`](scripts/build.sh).
 
@@ -142,6 +145,7 @@ To build through GitHub Actions, see [`.github/workflows/build.yml`](.github/wor
 SpecLab/
 ├── app/src/main/
 │   ├── assets/                 # Offline databases and calibration assets
+│   ├── jniLibs/arm64-v8a/      # Bundled ARM64 terminal utilities
 │   ├── java/com/speclab/app/   # Java UI, collection, and core components
 │   ├── kotlin/com/speclab/app/ # Kotlin diagnostics and tool modules
 │   └── AndroidManifest.xml

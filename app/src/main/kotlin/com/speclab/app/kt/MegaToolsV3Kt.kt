@@ -658,8 +658,8 @@ object MegaToolsV3Kt {
                         try {
                             val pi = activity.packageManager.getPackageInfo(pkgHint, 0)
                             val vc = if (Build.VERSION.SDK_INT >= 28) pi.longVersionCode else @Suppress("DEPRECATION") pi.versionCode.toLong()
-                            val minSdk = if (Build.VERSION.SDK_INT >= 24) pi.applicationInfo.minSdkVersion else 0
-                            pkgMeta = "v${pi.versionName} (Build $vc) • Target SDK ${pi.applicationInfo.targetSdkVersion}" + (if (minSdk > 0) " / Min $minSdk" else "")
+                            val minSdk = if (Build.VERSION.SDK_INT >= 24) (pi.applicationInfo?.minSdkVersion ?: 0) else 0
+                            pkgMeta = "v${pi.versionName} (Build $vc) • Target SDK ${(pi.applicationInfo?.targetSdkVersion ?: 0)}" + (if (minSdk > 0) " / Min $minSdk" else "")
                         } catch (_: Throwable) {}
                     }
 

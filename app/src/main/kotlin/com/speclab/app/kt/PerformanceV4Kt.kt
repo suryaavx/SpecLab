@@ -74,10 +74,10 @@ object PerformanceV4Kt {
         val startupApps = mutableListOf<String>()
         try {
             for (pi in pm.getInstalledPackages(PackageManager.GET_PERMISSIONS)) {
-                if ((pi.applicationInfo.flags and ApplicationInfo.FLAG_SYSTEM) != 0) continue
+                if (((pi.applicationInfo?.flags ?: 0) and ApplicationInfo.FLAG_SYSTEM) != 0) continue
                 val perms = pi.requestedPermissions ?: continue
                 if (perms.any { it == "android.permission.RECEIVE_BOOT_COMPLETED" }) {
-                    startupApps.add(pi.applicationInfo.loadLabel(pm).toString())
+                    startupApps.add((pi.applicationInfo?.loadLabel(pm) ?: pi.packageName).toString())
                 }
             }
         } catch (_: Exception) {}

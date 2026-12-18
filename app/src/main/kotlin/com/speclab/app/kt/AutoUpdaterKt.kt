@@ -656,9 +656,9 @@ object AutoUpdaterKt {
 
     private fun getInstalledVersion(ctx: Context): String {
         return try {
-            ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName ?: "2.0.0.0"
+            ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName ?: "2.1.0.0"
         } catch (_: Throwable) {
-            "2.0.0.0"
+            "2.1.0.0"
         }
     }
 

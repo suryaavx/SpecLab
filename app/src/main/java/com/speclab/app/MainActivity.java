@@ -40,6 +40,8 @@ import com.speclab.app.kt.InfoTabsProKt;
 import com.speclab.app.kt.NfcToolsKt;
 import com.speclab.app.kt.AppStringsKt;
 import com.speclab.app.kt.AutoUpdaterKt;
+import com.speclab.app.kt.LinuxTerminalActivity;
+import com.speclab.app.kt.MotionKitKt;
 import com.speclab.app.kt.OnboardingLangKt;
 import com.speclab.app.kt.SmartToolsKt;
 import com.speclab.app.kt.StorageLabKt;
@@ -60,7 +62,7 @@ public class MainActivity extends Activity {
     private int currentTab = 0; // 0=Info, 1=Tests, 2=Tools, 3=Settings
     private int currentInfoSub = 0;
     private final String[] infoTabs = {
-        "Overview", "All Specs", "CPU", "Thermal", "GPU", "Codecs/DRM", "Device", "Kernel/OS", "RAM/Storage", "Display", "Battery", "USB/Audio", "Sensors", "Camera", "Network", "Apps"
+        "Overview", "All Specs", "CPU", "Thermal", "GPU", "Memory", "Battery", "Display", "Camera", "Network", "Sensors", "Apps", "USB & Audio"
     };
 
     private LinearLayout rootLayout;
@@ -89,7 +91,7 @@ public class MainActivity extends Activity {
         public void run() {
             sampleLiveTelemetry();
             updateLivePill();
-            if (!isUserTouchingScroll && currentTab == 0 && (currentInfoSub == 0 || currentInfoSub == 2 || currentInfoSub == 3 || currentInfoSub == 8 || currentInfoSub == 10)) {
+            if (!isUserTouchingScroll && currentTab == 0 && (currentInfoSub == 0 || currentInfoSub == 2 || currentInfoSub == 3 || currentInfoSub == 5 || currentInfoSub == 6)) {
                 int sy = mainScroll != null ? mainScroll.getScrollY() : 0;
                 renderInfoSubTab();
                 if (mainScroll != null) mainScroll.post(() -> mainScroll.scrollTo(0, sy));
@@ -126,6 +128,8 @@ public class MainActivity extends Activity {
         String openTab = getIntent() != null ? getIntent().getStringExtra("open_tab") : null;
         if ("1".equals(openTab)) currentTab = 1;
         else if ("2".equals(openTab)) currentTab = 2;
+        else if ("battery".equals(openTab)) { currentTab = 0; currentInfoSub = 5; }
+        else if ("terminal".equals(openTab)) { startActivity(new Intent(this, LinuxTerminalActivity.class)); }
 
         sampleLiveTelemetry();
         sampleLiveTelemetry();
@@ -433,6 +437,7 @@ public class MainActivity extends Activity {
         outerFrame.addView(navWrapper, dockLp);
 
         setContentView(outerFrame);
+        MotionKitKt.startLivePulse(livePill);
         refreshNavBars();
     }
 
@@ -463,7 +468,7 @@ public class MainActivity extends Activity {
                 currentInfoSub = idx;
                 refreshNavBars();
                 renderInfoSubTab();
-                OnboardingLangKt.animateTabSlide(contentContainer, dir);
+                MotionKitKt.animateTabChoreography(contentContainer, dir);
             });
             subTabBar.addView(chip);
         }
@@ -521,7 +526,7 @@ public class MainActivity extends Activity {
                 currentTab = idx;
                 refreshNavBars();
                 renderCurrentTab();
-                OnboardingLangKt.animateTabSlide(contentContainer, dir);
+                MotionKitKt.animateTabChoreography(contentContainer, dir);
             });
             bottomNav.addView(item);
         }
@@ -533,6 +538,7 @@ public class MainActivity extends Activity {
         else if (currentTab == 1) contentContainer.addView(testsController.buildView());
         else if (currentTab == 2) contentContainer.addView(toolsController.buildView());
         else renderSettingsTab();
+        MotionKitKt.animateCardCascade(contentContainer);
     }
 
     private void openToolDirectly(int packIdx) {
@@ -554,8 +560,11 @@ public class MainActivity extends Activity {
         LinearLayout bentoBanner = UiKit.card(this, accent);
         bentoBanner.addView(UiKit.cardTitle(this, "SPECLAB STUDIO  •  " + Build.MANUFACTURER.toUpperCase(Locale.US) + " " + Build.MODEL, accent));
         bentoBanner.addView(UiKit.buttonRow(this,
-                UiKit.neonButton(this, "3D GPU Bench", accent, v -> openToolDirectly(29)),
-                UiKit.neonButton(this, "Hardware DB (65K)", UiKit.accentSecondary(this), v -> openToolDirectly(30))));
+                UiKit.neonButton(this, ">_ Linux Terminal", UiKit.green(), v -> startActivity(new Intent(this, LinuxTerminalActivity.class))),
+                UiKit.neonButton(this, "3D GPU Bench", accent, v -> openToolDirectly(29))));
+        bentoBanner.addView(UiKit.buttonRow(this,
+                UiKit.neonButton(this, "Hardware DB (65K)", UiKit.accentSecondary(this), v -> openToolDirectly(30)),
+                UiKit.neonButton(this, "Quick Tools", accent, v -> { currentTab = 2; refreshNavBars(); renderCurrentTab(); MotionKitKt.animateTabChoreography(contentContainer, 1); })));
         bentoBanner.addView(UiKit.buttonRow(this,
                 UiKit.neonButton(this, "Studio Calibration", UiKit.green(), v -> openToolDirectly(31)),
                 UiKit.neonButton(this, "Floating HUD", UiKit.amber(), v -> openToolDirectly(27))));
@@ -841,17 +850,14 @@ public class MainActivity extends Activity {
                 addMapCard("GRAPHICS & RENDERING", gpu, UiKit.accentSecondary(this));
                 break;
             }
-            case 5: addMapCard("HW/SW CODECS & WIDEVINE DRM", AdvancedHardwareKt.getCodecsAndDrm(), accent); break;
-            case 6: renderDeviceTab(accent); break;
-            case 7: addMapCard("KERNEL, SELINUX & PARTITIONS", AdvancedHardwareKt.getKernelTreblePartitions(), UiKit.green()); break;
-            case 8: renderMemoryTab(accent); break;
-            case 9: contentContainer.addView(InfoTabsProKt.buildDisplayProTab(this)); break;
-            case 10: renderBatteryTab(); break;
-            case 11: contentContainer.addView(InfoTabsProKt.buildUsbAudioProTab(this)); break;
-            case 12: contentContainer.addView(InfoTabsProKt.buildSensorsProTab(this)); break;
-            case 13: contentContainer.addView(InfoTabsProKt.buildCameraProTab(this)); break;
-            case 14: contentContainer.addView(InfoTabsProKt.buildNetworkProTab(this)); break;
-            case 15: contentContainer.addView(InfoTabsProKt.buildAppsProTab(this)); break;
+            case 5: renderMemoryTab(accent); break;
+            case 6: renderBatteryTab(); break;
+            case 7: contentContainer.addView(InfoTabsProKt.buildDisplayProTab(this)); break;
+            case 8: contentContainer.addView(InfoTabsProKt.buildCameraProTab(this)); break;
+            case 9: contentContainer.addView(InfoTabsProKt.buildNetworkProTab(this)); break;
+            case 10: contentContainer.addView(InfoTabsProKt.buildSensorsProTab(this)); break;
+            case 11: contentContainer.addView(InfoTabsProKt.buildAppsProTab(this)); break;
+            case 12: contentContainer.addView(InfoTabsProKt.buildUsbAudioProTab(this)); break;
         }
     }
 
@@ -967,6 +973,13 @@ public class MainActivity extends Activity {
         dispCard.addView(UiKit.rowDivider(this));
         dispCard.addView(UiKit.settingToggleRow(this, "Haptic Feedback", "Subtle tactile vibration on taps & switches", haptic, accent, v -> {
             UiKit.prefs(this).edit().putBoolean("haptic_feedback", !haptic).apply();
+            renderCurrentTab();
+        }));
+        boolean fluidAnim = UiKit.prefs(this).getBoolean("smooth_animations", true);
+        dispCard.addView(UiKit.rowDivider(this));
+        dispCard.addView(UiKit.settingToggleRow(this, "Fluid 120fps Animations", "Spring physics, card cascades & animated gauges across app", fluidAnim, accent, v -> {
+            UiKit.prefs(this).edit().putBoolean("smooth_animations", !fluidAnim).apply();
+            MotionKitKt.startLivePulse(livePill);
             renderCurrentTab();
         }));
         dispCard.addView(UiKit.rowDivider(this));

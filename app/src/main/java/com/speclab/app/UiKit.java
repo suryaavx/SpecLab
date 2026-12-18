@@ -419,8 +419,8 @@ public class UiKit {
             if (act == android.view.MotionEvent.ACTION_DOWN) {
                 v.animate().scaleX(0.97f).scaleY(0.97f).setDuration(65).withLayer().start();
             } else if (act == android.view.MotionEvent.ACTION_UP || act == android.view.MotionEvent.ACTION_CANCEL) {
-                v.animate().scaleX(1f).scaleY(1f).setDuration(120)
-                        .setInterpolator(new android.view.animation.DecelerateInterpolator(1.5f)).withLayer().start();
+                v.animate().scaleX(1f).scaleY(1f).setDuration(220)
+                        .setInterpolator(new android.view.animation.OvershootInterpolator(2.0f)).withLayer().start();
             }
             return false;
         });
@@ -465,17 +465,45 @@ public class UiKit {
 
     public static class NeonBarView extends View {
         private final float ratio;
+        private float animRatio;
         private final int color;
         private final boolean light;
+        private final Context ctx;
         private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private android.animation.ValueAnimator barAnim;
 
         private final int trackCol;
         public NeonBarView(Context ctx, int progress, int max, int color) {
             super(ctx);
+            this.ctx = ctx;
             this.ratio = Math.max(0f, Math.min(1f, progress / (float) Math.max(1, max)));
+            this.animRatio = prefs(ctx).getBoolean("smooth_animations", true) ? 0f : this.ratio;
             this.color = adaptColor(ctx, color);
             this.light = isLight(ctx);
             this.trackCol = light ? Color.parseColor("#E2E8F0") : borderColor(ctx);
+        }
+
+        @Override
+        protected void onAttachedToWindow() {
+            super.onAttachedToWindow();
+            if (prefs(ctx).getBoolean("smooth_animations", true) && ratio > 0.01f) {
+                barAnim = android.animation.ValueAnimator.ofFloat(0f, ratio);
+                barAnim.setDuration(420L);
+                barAnim.setInterpolator(new android.view.animation.DecelerateInterpolator(2.0f));
+                barAnim.addUpdateListener(a -> {
+                    animRatio = (Float) a.getAnimatedValue();
+                    postInvalidateOnAnimation();
+                });
+                barAnim.start();
+            } else {
+                animRatio = ratio;
+            }
+        }
+
+        @Override
+        protected void onDetachedFromWindow() {
+            if (barAnim != null) { barAnim.cancel(); barAnim = null; }
+            super.onDetachedFromWindow();
         }
 
         @Override
@@ -484,7 +512,7 @@ public class UiKit {
             p.setShader(null);
             p.setColor(trackCol);
             c.drawRoundRect(0, 0, w, h, r, r, p);
-            float fw = Math.max(h, w * ratio);
+            float fw = Math.max(h, w * animRatio);
             p.setColor(color);
             c.drawRoundRect(0, 0, fw, h, r, r, p);
         }

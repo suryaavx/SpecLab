@@ -623,7 +623,7 @@ public class HardwareCollector {
             return out;
         } else if ("txt".equalsIgnoreCase(format)) {
             StringBuilder sb = new StringBuilder();
-            sb.append("=== DEVICELENS HARDWARE REPORT ===\nGenerated: ").append(ts).append("\n\n");
+            sb.append("=== SPECLAB v2.1.0.0 HARDWARE REPORT ===\nGenerated: ").append(ts).append("\n\n");
             for (Map.Entry<String, Map<String, String>> sec : sections.entrySet()) {
                 sb.append("[").append(sec.getKey().toUpperCase(Locale.US)).append("]\n");
                 for (Map.Entry<String, String> kv : sec.getValue().entrySet()) {

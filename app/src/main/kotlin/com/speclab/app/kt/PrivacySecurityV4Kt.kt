@@ -74,8 +74,8 @@ object PrivacySecurityV4Kt {
 
         try {
             for (pi in pm.getInstalledPackages(PackageManager.GET_PERMISSIONS)) {
-                if ((pi.applicationInfo.flags and ApplicationInfo.FLAG_SYSTEM) != 0) continue
-                val label = pi.applicationInfo.loadLabel(pm).toString()
+                if (((pi.applicationInfo?.flags ?: 0) and ApplicationInfo.FLAG_SYSTEM) != 0) continue
+                val label = (pi.applicationInfo?.loadLabel(pm) ?: pi.packageName).toString()
                 val perms = pi.requestedPermissions ?: emptyArray()
                 var risk = 0
                 var hasCam = false; var hasMic = false; var hasBgLoc = false

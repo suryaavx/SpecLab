@@ -1,8 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">SpecLab</string>
-    <string name="widget_name">SpecLab Live Monitor</string>
+    <string name="widget_name">SpecLab Live Telemetry</string>
+    <string name="widget_battery_name">SpecLab Battery &amp; Thermal</string>
+    <string name="widget_dock_name">SpecLab Quick Lab Dock</string>
     <string name="sc_bench_short">Benchmarks</string>
     <string name="sc_display_short">Display Test</string>
     <string name="sc_buyer_short">Buyer Mode</string>
+    <string name="sc_terminal_short">Linux Terminal</string>
 </resources>

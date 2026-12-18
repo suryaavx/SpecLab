@@ -671,7 +671,7 @@ object UsbFlashLabKt {
     private fun requestUsbPermission(activity: Activity, dev: UsbDevice) {
         val um = activity.getSystemService(Context.USB_SERVICE) as? UsbManager ?: return
         val flags = if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0
-        val pi = PendingIntent.getBroadcast(activity, 0, Intent(ACTION_USB_PERM), flags)
+        val pi = PendingIntent.getBroadcast(activity, 0, Intent(ACTION_USB_PERM).setPackage(activity.packageName), flags)
         um.requestPermission(dev, pi)
     }
 

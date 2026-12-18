@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/dock_widget_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="horizontal"
+    android:gravity="center_vertical"
+    android:padding="10dp"
+    android:background="@drawable/widget_card_bg">
+
+    <TextView
+        android:id="@+id/dock_btn_terminal"
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_weight="1"
+        android:gravity="center"
+        android:text=">_ Linux"
+        android:textColor="#2DD4BF"
+        android:textStyle="bold"
+        android:textSize="11.5sp"
+        android:background="@drawable/widget_pill_accent" />
+
+    <TextView
+        android:id="@+id/dock_btn_bench"
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_weight="1"
+        android:layout_marginLeft="6dp"
+        android:gravity="center"
+        android:text="Bench"
+        android:textColor="#F8FAFC"
+        android:textStyle="bold"
+        android:textSize="11.5sp"
+        android:background="@drawable/widget_pill_btn" />
+
+    <TextView
+        android:id="@+id/dock_btn_display"
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_weight="1"
+        android:layout_marginLeft="6dp"
+        android:gravity="center"
+        android:text="Display"
+        android:textColor="#F8FAFC"
+        android:textStyle="bold"
+        android:textSize="11.5sp"
+        android:background="@drawable/widget_pill_btn" />
+
+    <TextView
+        android:id="@+id/dock_btn_tools"
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_weight="1"
+        android:layout_marginLeft="6dp"
+        android:gravity="center"
+        android:text="Tools"
+        android:textColor="#F8FAFC"
+        android:textStyle="bold"
+        android:textSize="11.5sp"
+        android:background="@drawable/widget_pill_btn" />
+</LinearLayout>
