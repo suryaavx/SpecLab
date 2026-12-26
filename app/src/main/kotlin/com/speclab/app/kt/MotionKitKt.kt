@@ -87,7 +87,6 @@ object MotionKitKt {
             .withLayer()
             .start()
 
-        animateCardCascade(container)
     }
 
     /**

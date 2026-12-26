@@ -23,6 +23,7 @@ public class SpecLabDockWidgetProvider extends AppWidgetProvider {
         PendingIntent benchPi = PendingIntent.getActivity(context, 302, benchIntent, flags);
 
         Intent dispIntent = new Intent(context, DisplayTestActivity.class);
+        dispIntent.putExtra(DisplayTestActivity.EXTRA_MODE, "pixels");
         dispIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         PendingIntent dispPi = PendingIntent.getActivity(context, 303, dispIntent, flags);
 

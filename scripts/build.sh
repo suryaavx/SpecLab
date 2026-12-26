@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# SpecLab v2.1.0.0 CLI Build Script (No Gradle required)
+# SpecLab v2.2.0.0 CLI Build Script (No Gradle required)
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 APP_MAIN="$ROOT_DIR/app/src/main"
 BUILD_DIR="${BUILD_DIR:-/tmp/speclab_cli_build}"
@@ -17,7 +17,7 @@ KEYSTORE="${KEYSTORE:-$ROOT_DIR/devicelens_release.jks}"
 KEY_ALIAS="${KEY_ALIAS:-devicelens}"
 KEYSTORE_PASS="${KEYSTORE_PASS:-devicelens2026}"
 KEY_PASS="${KEY_PASS:-devicelens2026}"
-OUT_APK="${OUT_APK:-$ROOT_DIR/SpecLab-v2.1.0.0.apk}"
+OUT_APK="${OUT_APK:-$ROOT_DIR/SpecLab-v2.2.0.0.apk}"
 
 rm -rf "$BUILD_DIR"
 mkdir -p "$BUILD_DIR/gen" "$BUILD_DIR/obj" "$BUILD_DIR/dex" "$BUILD_DIR/res_compiled"

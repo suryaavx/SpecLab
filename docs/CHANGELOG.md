@@ -4,6 +4,19 @@ All notable changes to **SpecLab** (`com.speclab.app`) are documented here.
 
 ---
 
+## `v2.2.0.0` (Build 50) — 18 Languages, Streamlined Onboarding & Live-Tick Polish
+
+- **18-Language Localization (`OnboardingLangKt.kt`, `AppStringsKt.kt`)**: Expanded interface localization from 8 to 18 languages (added Telugu, Kannada, Malayalam, Bengali, Marathi, Portuguese, Italian, Russian, Korean, and Chinese) with theme-aware searchable language and country pickers.
+- **Streamlined Onboarding (`OnboardingLangKt.kt`)**: Replaced the multi-step wizard with a single Country/Region and Terms screen; runtime permissions are now requested on demand by individual tools.
+- **Navigation, Live-Tick & Motion Polish (`MainActivity.java`, `UiKit.java`, `MotionKitKt.kt`, `SpecLabDockWidgetProvider.java`)**:
+  - Handled `open_tab` (`1`, `2`, `battery`, `terminal`) in `onNewIntent` for reliable widget and shortcut deep links.
+  - Added `UiKit.isLiveTick` to suppress entrance animations during live telemetry refreshes.
+  - Refreshed both home-screen widgets on `onPause()`, removed duplicate Smooth Animations toggle, and passed `EXTRA_MODE = "pixels"` explicitly from the dock widget.
+- **Linux Terminal Hardening (`LinuxTerminalActivity.kt`)**: Enabled `fitsSystemWindows`, guarded against duplicate shell launches, closed `stdin` on restart, and filtered invalid/reserved shell names when generating BusyBox wrapper functions.
+- **Fixes Applied During Import**: Restored 12 missing Auto-Updater localization keys in `AppStringsKt.kt`, updated `HardwareCollector.java` report header to `v2.2.0.0`, and aligned `ToolsController.java` fallback filter label to `All (45)`.
+
+---
+
 ## `v2.0.0.0` (Build 43) — Studio Redesign, 44 Modules & Auto-Updater
 
 ### Welcome Screen & Settings Polish (Build 43)

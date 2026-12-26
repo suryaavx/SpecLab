@@ -35,6 +35,7 @@ import java.util.Locale;
 
 public class UiKit {
     public static final String PREFS = "devicelens_prefs";
+    public static volatile boolean isLiveTick = false;
 
     public static int bgColor(Context ctx) {
         int theme = prefs(ctx).getInt("theme_mode", 2);
@@ -477,7 +478,7 @@ public class UiKit {
             super(ctx);
             this.ctx = ctx;
             this.ratio = Math.max(0f, Math.min(1f, progress / (float) Math.max(1, max)));
-            this.animRatio = prefs(ctx).getBoolean("smooth_animations", true) ? 0f : this.ratio;
+            this.animRatio = (!isLiveTick && prefs(ctx).getBoolean("smooth_animations", true)) ? 0f : this.ratio;
             this.color = adaptColor(ctx, color);
             this.light = isLight(ctx);
             this.trackCol = light ? Color.parseColor("#E2E8F0") : borderColor(ctx);
@@ -486,7 +487,7 @@ public class UiKit {
         @Override
         protected void onAttachedToWindow() {
             super.onAttachedToWindow();
-            if (prefs(ctx).getBoolean("smooth_animations", true) && ratio > 0.01f) {
+            if (!isLiveTick && animRatio < ratio && prefs(ctx).getBoolean("smooth_animations", true) && ratio > 0.01f) {
                 barAnim = android.animation.ValueAnimator.ofFloat(0f, ratio);
                 barAnim.setDuration(420L);
                 barAnim.setInterpolator(new android.view.animation.DecelerateInterpolator(2.0f));

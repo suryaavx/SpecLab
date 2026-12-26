@@ -93,7 +93,8 @@ public class MainActivity extends Activity {
             updateLivePill();
             if (!isUserTouchingScroll && currentTab == 0 && (currentInfoSub == 0 || currentInfoSub == 2 || currentInfoSub == 3 || currentInfoSub == 5 || currentInfoSub == 6)) {
                 int sy = mainScroll != null ? mainScroll.getScrollY() : 0;
-                renderInfoSubTab();
+                UiKit.isLiveTick = true;
+                try { renderInfoSubTab(); } finally { UiKit.isLiveTick = false; }
                 if (mainScroll != null) mainScroll.post(() -> mainScroll.scrollTo(0, sy));
             }
             liveHandler.postDelayed(this, UiKit.refreshMs(MainActivity.this));
@@ -200,6 +201,15 @@ public class MainActivity extends Activity {
         super.onNewIntent(intent);
         setIntent(intent);
         NfcToolsKt.handleTagIntent(this, intent);
+        String openTab = intent != null ? intent.getStringExtra("open_tab") : null;
+        if (openTab != null) {
+            if ("1".equals(openTab)) currentTab = 1;
+            else if ("2".equals(openTab)) currentTab = 2;
+            else if ("battery".equals(openTab)) { currentTab = 0; currentInfoSub = 5; }
+            else if ("terminal".equals(openTab)) { startActivity(new Intent(this, LinuxTerminalActivity.class)); return; }
+            refreshNavBars();
+            renderCurrentTab();
+        }
     }
 
     @Override
@@ -217,6 +227,10 @@ public class MainActivity extends Activity {
         liveHandler.removeCallbacks(liveRefresher);
         if (toolsController != null) toolsController.stopLiveLabs();
         BatteryProKt.stopChargeCurve();
+        try {
+            sendBroadcast(new Intent(this, DeviceLensWidgetProvider.class).setAction(DeviceLensWidgetProvider.ACTION_REFRESH));
+            sendBroadcast(new Intent(this, SpecLabBatteryWidgetProvider.class).setAction(SpecLabBatteryWidgetProvider.ACTION_REFRESH));
+        } catch (Exception ignored) {}
         super.onPause();
     }
 
@@ -546,7 +560,7 @@ public class MainActivity extends Activity {
         currentTab = 2;
         refreshNavBars();
         renderCurrentTab();
-        OnboardingLangKt.animateTabSlide(contentContainer, 1);
+        MotionKitKt.animateTabChoreography(contentContainer, 1);
     }
 
     private void renderOverviewDashboard() {
@@ -558,15 +572,15 @@ public class MainActivity extends Activity {
 
         // SpecLab 2.0 Material 3 Bento Hero + Quick-Launch Suite
         LinearLayout bentoBanner = UiKit.card(this, accent);
-        bentoBanner.addView(UiKit.cardTitle(this, "SPECLAB STUDIO  •  " + Build.MANUFACTURER.toUpperCase(Locale.US) + " " + Build.MODEL, accent));
+        bentoBanner.addView(UiKit.cardTitle(this, "QUICK LAUNCH  •  " + Build.MANUFACTURER.toUpperCase(Locale.US) + " " + Build.MODEL, accent));
         bentoBanner.addView(UiKit.buttonRow(this,
-                UiKit.neonButton(this, ">_ Linux Terminal", UiKit.green(), v -> startActivity(new Intent(this, LinuxTerminalActivity.class))),
+                UiKit.neonButton(this, "Linux Terminal", UiKit.green(), v -> startActivity(new Intent(this, LinuxTerminalActivity.class))),
                 UiKit.neonButton(this, "3D GPU Bench", accent, v -> openToolDirectly(29))));
         bentoBanner.addView(UiKit.buttonRow(this,
-                UiKit.neonButton(this, "Hardware DB (65K)", UiKit.accentSecondary(this), v -> openToolDirectly(30)),
+                UiKit.neonButton(this, "Hardware Database", UiKit.accentSecondary(this), v -> openToolDirectly(30)),
                 UiKit.neonButton(this, "Quick Tools", accent, v -> { currentTab = 2; refreshNavBars(); renderCurrentTab(); MotionKitKt.animateTabChoreography(contentContainer, 1); })));
         bentoBanner.addView(UiKit.buttonRow(this,
-                UiKit.neonButton(this, "Studio Calibration", UiKit.green(), v -> openToolDirectly(31)),
+                UiKit.neonButton(this, "Display & Audio Cal", UiKit.green(), v -> openToolDirectly(31)),
                 UiKit.neonButton(this, "Floating HUD", UiKit.amber(), v -> openToolDirectly(27))));
         contentContainer.addView(bentoBanner);
 
@@ -938,7 +952,7 @@ public class MainActivity extends Activity {
 
         // 2. DISPLAY & BEHAVIOR (Segmented Controls + Real Toggle Switches)
         LinearLayout dispCard = UiKit.card(this, accent);
-        dispCard.addView(UiKit.cardTitle(this, "DISPLAY & BEHAVIOR", accent));
+        dispCard.addView(UiKit.cardTitle(this, AppStringsKt.tr(this, "display_behavior"), accent));
 
         dispCard.addView(UiKit.subLabel(this, "Default Startup Tab"));
         int startTab = UiKit.prefs(this).getInt("startup_tab", 0);
@@ -977,7 +991,7 @@ public class MainActivity extends Activity {
         }));
         boolean fluidAnim = UiKit.prefs(this).getBoolean("smooth_animations", true);
         dispCard.addView(UiKit.rowDivider(this));
-        dispCard.addView(UiKit.settingToggleRow(this, "Fluid 120fps Animations", "Spring physics, card cascades & animated gauges across app", fluidAnim, accent, v -> {
+        dispCard.addView(UiKit.settingToggleRow(this, "Smooth Animations", "Enable screen transitions and animated meters", fluidAnim, accent, v -> {
             UiKit.prefs(this).edit().putBoolean("smooth_animations", !fluidAnim).apply();
             MotionKitKt.startLivePulse(livePill);
             renderCurrentTab();
@@ -999,7 +1013,7 @@ public class MainActivity extends Activity {
 
         // 3. HOME DASHBOARD CARDS (Clean Toggle Rows + Pinned Graph Segment)
         LinearLayout homeCard = UiKit.card(this, accent);
-        homeCard.addView(UiKit.cardTitle(this, "HOME DASHBOARD LAYOUT", accent));
+        homeCard.addView(UiKit.cardTitle(this, AppStringsKt.tr(this, "home_layout"), accent));
         boolean cGauges = UiKit.prefs(this).getBoolean("card_gauges", true);
         boolean cKpi = UiKit.prefs(this).getBoolean("card_kpi", true);
         boolean cBatPro = UiKit.prefs(this).getBoolean("card_battery_pro", true);
@@ -1072,13 +1086,7 @@ public class MainActivity extends Activity {
 
         // 5. PRIVACY, DATA & ABOUT
         LinearLayout legalCard = UiKit.card(this, accent);
-        legalCard.addView(UiKit.cardTitle(this, "PRIVACY, DATA & ABOUT", accent));
-        boolean smoothAnim = UiKit.prefs(this).getBoolean("smooth_animations", true);
-        legalCard.addView(UiKit.settingToggleRow(this, "Smooth Animations", "GPU-layered transitions & tactile button bounce (turn off for Reduced Motion)", smoothAnim, accent, v -> {
-            UiKit.prefs(this).edit().putBoolean("smooth_animations", !smoothAnim).apply();
-            renderCurrentTab();
-        }));
-        legalCard.addView(UiKit.rowDivider(this));
+        legalCard.addView(UiKit.cardTitle(this, AppStringsKt.tr(this, "privacy_about"), accent));
         boolean safeMode = UiKit.prefs(this).getBoolean("privacy_safe_mode", false);
         legalCard.addView(UiKit.settingToggleRow(this, "Privacy Safe Mode", "Mask IP, Wi-Fi SSID, Build ID & Bootloader for screenshots", safeMode, accent, v -> {
             UiKit.prefs(this).edit().putBoolean("privacy_safe_mode", !safeMode).apply();
@@ -1093,9 +1101,9 @@ public class MainActivity extends Activity {
         legalCard.addView(UiKit.rowDivider(this));
         legalCard.addView(UiKit.kvRow(this, "App Version", getAppVersionLabel()));
         legalCard.addView(UiKit.kvRow(this, "Package ID", getPackageName()));
-        legalCard.addView(UiKit.kvRow(this, "Compatibility", "Android 5.0–15+ (API 21–34)"));
-        legalCard.addView(UiKit.kvRow(this, "Updates", "In-Place Upgrade Ready", greenCol));
-        legalCard.addView(UiKit.kvRow(this, "Data Privacy", "100% On-Device • Zero Tracking", greenCol));
+        legalCard.addView(UiKit.kvRow(this, "Compatibility", "Android 5.0–16+ (API 21–36)"));
+        legalCard.addView(UiKit.kvRow(this, "Updates", "In-place upgrade supported", greenCol));
+        legalCard.addView(UiKit.kvRow(this, "Data Privacy", "On-device only", greenCol));
         legalCard.addView(UiKit.buttonRow(this,
                 UiKit.neonButton(this, "Export JSON", accent, v -> {
                     try {

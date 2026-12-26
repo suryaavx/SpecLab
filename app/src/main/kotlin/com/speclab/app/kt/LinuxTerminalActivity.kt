@@ -69,6 +69,7 @@ class LinuxTerminalActivity : Activity() {
         @Volatile var process: Process? = null
         @Volatile var stdin: OutputStreamWriter? = null
         @Volatile var alive = false
+        @Volatile var starting = false
     }
 
     private val sessions = ArrayList<TerminalSession>()
@@ -120,6 +121,7 @@ class LinuxTerminalActivity : Activity() {
 
         rootLayout = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
+            fitsSystemWindows = true
             setBackgroundColor(t.bg)
             layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
         }
@@ -443,7 +445,7 @@ class LinuxTerminalActivity : Activity() {
             sb.append("export BB='").append(bbPath).append("'\n")
             sb.append("busybox() { /system/bin/sh -c 'exec -a busybox \"").append(d).append("0\" \"").append(d).append("@\"' \"").append(d).append("BB\" \"").append(d).append("@\"; }\n")
             sb.append("for _a in ").append(d).append("(busybox --list 2>/dev/null); do\n")
-            sb.append("  case \"").append(d).append("_a\" in ash|sh|busybox|test|[|[[|echo|printf|cd|pwd|export|unset|alias|eval|exec|exit|read|set|shift|trap|umask|wait|true|false|kill|ulimit) ;;\n")
+            sb.append("  case \"").append(d).append("_a\" in *[!a-zA-Z0-9_]*|[0-9]*|ash|sh|busybox|test|echo|printf|cd|pwd|export|unset|alias|eval|exec|exit|read|set|shift|trap|umask|wait|true|false|kill|ulimit|return|break|continue|local|readonly|times|type) ;;\n")
             sb.append("  *) eval \"").append(d).append("_a() { busybox ").append(d).append("_a \\\"").append(d).append("@\\\"; }\" 2>/dev/null ;;\n")
             sb.append("  esac\n")
             sb.append("done\n")
@@ -481,6 +483,8 @@ class LinuxTerminalActivity : Activity() {
     }
 
     private fun startShellProcess(s: TerminalSession) {
+        if (s.starting || s.alive) return
+        s.starting = true
         ioExec.execute {
             try {
                 val bb = busyboxBin
@@ -501,6 +505,7 @@ class LinuxTerminalActivity : Activity() {
                 s.process = proc
                 s.stdin = OutputStreamWriter(proc.outputStream)
                 s.alive = true
+                s.starting = false
 
                 // Source profile safely on the running shell
                 val rcFile = File(homeDir, ".shrc")
@@ -523,14 +528,17 @@ class LinuxTerminalActivity : Activity() {
                 ui.post { appendAnsi(s, "\n\u001B[90m[process exited]\u001B[0m\n") }
             } catch (e: Exception) {
                 s.alive = false
+                s.starting = false
                 ui.post { appendAnsi(s, "\n\u001B[31m${e.message}\u001B[0m\n") }
             }
         }
     }
 
     private fun restartSessionProcess(s: TerminalSession) {
+        try { s.stdin?.close() } catch (_: Exception) {}
         try { s.process?.destroy() } catch (_: Exception) {}
         s.alive = false
+        s.starting = false
         startShellProcess(s)
     }
 

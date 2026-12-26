@@ -67,7 +67,7 @@ public class ToolsController {
     private final Activity activity;
     private int activePack = -1; // -1 = Visual 2-Column Tool Hub Grid
     private int activeFilter = 0; // 0=All, 1=Root & System, 2=Hardware, 3=Network, 4=Utilities
-    private final String[] filterLabels = { "All (44)", "Root & System", "Hardware", "Network", "Utilities" };
+    private final String[] filterLabels = { "All (45)", "Root & System", "Hardware", "Network", "Utilities" };
     // Category per module (1=Root & System, 2=Hardware, 3=Network, 4=Utilities)
     private final int[] packCats = {
         3, 2, 3, 2,
@@ -279,7 +279,7 @@ public class ToolsController {
         };
 
         TextView hubHdr = new TextView(activity);
-        hubHdr.setText("SPECLAB 2.1 STUDIO  •  45 MODULES");
+        hubHdr.setText("DIAGNOSTIC TOOLS  •  45 MODULES");
         hubHdr.setTextSize(11f);
         hubHdr.setTypeface(Typeface.DEFAULT_BOLD);
         hubHdr.setLetterSpacing(0.08f);
