@@ -11,7 +11,7 @@ SpecLab is a privacy-focused Android suite for hardware inspection, device bench
 
 - **Package:** `com.speclab.app`
 - **Version:** `2.2.1`
-- **Build:** `53`
+- **Build:** `54`
 - **Minimum Android:** 5.0 (API 21)
 - **Target Android:** API 34
 - **Architecture:** Java and Kotlin

@@ -45,7 +45,7 @@ object StudioCalibrationKt {
 
         // 1. Studio Lossless Audio Calibration Pack (44.1 kHz 16-bit PCM WAV)
         val audioCard = UiKit.card(activity, accent)
-        audioCard.addView(UiKit.cardTitle(activity, "STUDIO LOSSLESS AUDIO CALIBRATION (44.1 kHz WAV)", accent))
+        audioCard.addView(UiKit.cardTitle(activity, "AUDIO CALIBRATION TRACKS (44.1 kHz WAV)", accent))
         val audioStatus = TextView(activity).apply {
             text = "4 uncompressed 16-bit stereo reference tracks bundled offline for speaker, DAC, and headphone testing."
             setTextColor(UiKit.textSecondary(activity))
@@ -82,7 +82,7 @@ object StudioCalibrationKt {
             UiKit.neonButton(activity, "20Hz–20kHz Sweep", accent) {
                 playAssetWav("sweep_20hz_20khz.wav", "20 Hz – 20 kHz Log Frequency Sweep (12s)")
             },
-            UiKit.neonButton(activity, "Studio Pink Noise", sec) {
+            UiKit.neonButton(activity, "Pink Noise Reference", sec) {
                 playAssetWav("pink_noise_ref.wav", "Voss-McCartney -3dB/oct Pink Noise (12s)")
             }
         ))
@@ -105,7 +105,7 @@ object StudioCalibrationKt {
 
         // 2. 4K Ultra-HD Display Calibration Patterns (3840x2160 PNG)
         val dispCard = UiKit.card(activity, green)
-        dispCard.addView(UiKit.cardTitle(activity, "4K ULTRA-HD DISPLAY CALIBRATION PATTERNS", green))
+        dispCard.addView(UiKit.cardTitle(activity, "4K DISPLAY CALIBRATION PATTERNS", green))
         val dispDesc = TextView(activity).apply {
             text = "True 3840×2160 lossless reference patterns rendered edge-to-edge fullscreen for OLED uniformity, color banding, and sharpness inspection."
             setTextColor(UiKit.textSecondary(activity))

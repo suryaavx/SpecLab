@@ -160,7 +160,7 @@ object CryptoVaultLabKt {
             val bits = len * log2(chars.length.toDouble())
             pwdTv.text = currentPwd
             entTv.text = String.format(Locale.US, "Length: %d chars  •  Entropy: %.1f bits (%s)",
-                len, bits, if (bits >= 100) "Quantum-Safe Strong" else if (bits >= 72) "Very Strong" else "Good")
+                len, bits, if (bits >= 100) "Very Strong (100+ bit)" else if (bits >= 72) "Very Strong" else "Good")
         }
         genPwd(16)
         pwdCard.addView(pwdTv)

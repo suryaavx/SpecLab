@@ -1039,7 +1039,7 @@ object InfoTabsProKt {
         root.addView(usbCard)
 
         val audioCard = UiKit.card(activity, sec)
-        audioCard.addView(UiKit.cardTitle(activity, "AUDIO ENGINE & HI-RES / DOLBY", sec))
+        audioCard.addView(UiKit.cardTitle(activity, "AUDIO ROUTING & HI-RES OUTPUT", sec))
         for ((k, v) in AdvancedHardwareKt.getAudioCapabilities(activity)) {
             audioCard.addView(UiKit.kvRow(activity, k, v))
         }

@@ -919,7 +919,7 @@ public class MainActivity extends Activity {
                             setThemeMode(1);
                         })));
         prefCard.addView(UiKit.buttonRow(this,
-                UiKit.themePreviewCard(this, "Studio Light", Color.parseColor("#F6F4EF"), Color.parseColor("#FFFFFF"),
+                UiKit.themePreviewCard(this, "Light", Color.parseColor("#F6F4EF"), Color.parseColor("#FFFFFF"),
                         Color.parseColor("#0D9488"), theme == 2, accent, v -> setThemeMode(2)),
                 UiKit.themePreviewCard(this, "Midnight", Color.parseColor("#0F172A"), Color.parseColor("#273449"),
                         Color.parseColor("#F59E0B"), theme == 3, accent, v -> setThemeMode(3))));

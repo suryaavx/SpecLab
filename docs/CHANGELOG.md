@@ -4,6 +4,16 @@ All notable changes to **SpecLab** (`com.speclab.app`) are documented here.
 
 ---
 
+## `v2.2.1` (Build 54) — Speed Test Thread-Safety, Minimal Terminal UI & Copy Fixes
+
+- **Speed Test Stability & Performance (`SpeedTestKt.kt`)**: Added `@Volatile` shared metrics, `curveLock` synchronization around graph buffers, `safeNum()` guards against NaN/infinite values, cached static IP/network/history data to prevent 300ms UI-thread stalls, and `UiKit.isActivityAlive` checks.
+- **Minimal Terminal UI (`LinuxTerminalActivity.kt`)**: Refined to a pure edge-to-edge black canvas with a compact single-line header bar, seamless inline shell prompt, 2-row Termux extra keys bar, and slide-out drawer for sessions and options.
+- **HUD Error Handling (`FloatingHudService.kt`)**: Wrapped `startService` in `try/catch` with a toast fallback when the overlay service cannot be started.
+- **Copy & Label Cleanup**: Polished headings and labels across `MainActivity.java`, `OverlayService.java`, `CameraFpsLabKt.kt`, `CryptoVaultLabKt.kt`, `InfoTabsProKt.kt`, `MegaToolsV3Kt.kt`, `QrLightLabKt.kt`, `ScreenOledLabKt.kt`, and `StudioCalibrationKt.kt`.
+- **Preserved During Import**: Kept the 12 Auto-Updater localization keys in `AppStringsKt.kt`, `All (45)` fallback filter label in `ToolsController.java`, and all bundled binary/media assets.
+
+---
+
 ## `v2.2.1` (Build 53) — Terminal Overhaul, Markdown Release Notes & Theme-Aware Dialogs
 
 - **Linux Terminal Overhaul (`LinuxTerminalActivity.kt`)**: Added slide-out navigation drawer with session management and renaming, theme picker, quick commands sheet, symbol strip, search bar with highlighting, optional wake lock (`WAKE_LOCK` permission), transcript copy/share/save, persistent command history, tab completion, Termux-style API builtins, SpecLab builtins, and expanded ANSI/SGR rendering.

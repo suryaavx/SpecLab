@@ -75,7 +75,7 @@ public class OverlayService extends Service {
             
             int alarmPct = UiKit.prefs(OverlayService.this).getInt("charge_alarm_pct", 0);
             if (alarmPct > 0 && bat >= alarmPct) {
-                pill = "⚡ BATTERY " + bat + "% (TARGET " + alarmPct + "% REACHED)";
+                pill = "BATTERY " + bat + "% (TARGET " + alarmPct + "% REACHED)";
             }
             if (overlayActive && overlayView != null) {
                 overlayView.setText(pill);

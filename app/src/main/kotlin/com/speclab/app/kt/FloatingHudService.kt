@@ -219,7 +219,7 @@ object FloatingHudKt {
                         Toast.makeText(activity, "Floating HUD stopped.", Toast.LENGTH_SHORT).show()
                         root.postDelayed({ render() }, 180L)
                     } else {
-                        activity.startService(Intent(activity, FloatingHudService::class.java))
+                        try { activity.startService(Intent(activity, FloatingHudService::class.java)) } catch (_: Throwable) { Toast.makeText(activity, "Unable to start HUD overlay", Toast.LENGTH_SHORT).show() }
                         Toast.makeText(activity, "Floating HUD active! Drag it anywhere.", Toast.LENGTH_SHORT).show()
                         root.postDelayed({ render() }, 200L)
                     }

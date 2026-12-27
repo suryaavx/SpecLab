@@ -7,7 +7,7 @@ body:
     id: version
     attributes:
       label: SpecLab Version
-      placeholder: "v2.2.1 (Build 53)"
+      placeholder: "v2.2.1 (Build 54)"
     validations:
       required: true
   - type: input

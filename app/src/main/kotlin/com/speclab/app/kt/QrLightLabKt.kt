@@ -64,7 +64,7 @@ object QrLightLabKt {
 
         // 1. Offline QR Code Studio (URL / Wi-Fi / UPI / Text)
         val qrCard = UiKit.card(activity, UiKit.accentPrimary(activity))
-        qrCard.addView(UiKit.cardTitle(activity, "OFFLINE QR CODE STUDIO", UiKit.accentPrimary(activity)))
+        qrCard.addView(UiKit.cardTitle(activity, "QR CODE GENERATOR", UiKit.accentPrimary(activity)))
 
         val qrEt = EditText(activity).apply {
             hint = "Enter URL, text, WIFI:T:WPA;S:Name;P:Pass;; or upi://pay?pa=..."

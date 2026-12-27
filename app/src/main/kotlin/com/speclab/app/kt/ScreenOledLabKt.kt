@@ -192,7 +192,7 @@ object ScreenOledLabKt {
 
         // 3. TRUE EDGE-TO-EDGE OLED BURN-IN, UNIFORMITY, GRADIENT & GRID SUITE
         val oledCard = UiKit.card(activity, sec)
-        oledCard.addView(UiKit.cardTitle(activity, "EDGE-TO-EDGE OLED & PANEL TEST SUITE", sec))
+        oledCard.addView(UiKit.cardTitle(activity, "DISPLAY & OLED PANEL TESTS", sec))
         oledCard.addView(TextView(activity).apply {
             text = "True full-screen cutout-to-cutout tests (zero status bar gap). Tap screen to advance, long-press to hide/show HUD & brightness controls."
             textSize = 12f

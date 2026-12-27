@@ -324,7 +324,7 @@ object MegaToolsV3Kt {
         root.addView(dacCard)
 
         val playCard = UiKit.card(activity, sec)
-        playCard.addView(UiKit.cardTitle(activity, "48 KHZ LOSSLESS STUDIO REFERENCE TRACKS", sec))
+        playCard.addView(UiKit.cardTitle(activity, "48 KHZ REFERENCE AUDIO TRACKS", sec))
         val statusTv = TextView(activity).apply {
             text = "Idle — tap any lossless 48 kHz stereo PCM track below."
             textSize = 12f
@@ -336,7 +336,7 @@ object MegaToolsV3Kt {
         val tracks = listOf(
             Triple("Binaural 3D Orbit (360° Spatial)", "calibration/binaural_3d_orbit.wav", "Tests headphone soundstage & ITD/ILD imaging"),
             Triple("Impulse & Square Transient", "calibration/impulse_transient.wav", "Tests DAC filter ringing & driver speed"),
-            Triple("1 kHz Ultra-Pure THD Ref (-1 dBFS)", "calibration/thd_1khz_ref.wav", "Reference sine for harmonic distortion checks"),
+            Triple("1 kHz THD Reference (-1 dBFS)", "calibration/thd_1khz_ref.wav", "Reference sine for harmonic distortion checks"),
             Triple("SMPTE IMD & 11-Band Multitone", "calibration/multitone_imd.wav", "60Hz + 7kHz intermodulation & linearity"),
             Triple("Dynamic Range Staircase (-6 to -90 dB)", "calibration/dynamic_range_steps.wav", "Listen for DAC noise floor & quantization"),
             Triple("Full-Band Driver Sweep (25Hz–18kHz)", "calibration/speaker_burnin_sweep.wav", "Detects cabinet buzz & crossover dips")

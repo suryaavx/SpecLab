@@ -137,7 +137,7 @@ object CameraFpsLabKt {
 
         // 3. INTERACTIVE COLOR PICKER & HEX / RGB / HSV STUDIO
         val colCard = UiKit.card(activity, UiKit.green())
-        colCard.addView(UiKit.cardTitle(activity, "COLOR STUDIO (HEX / RGB / HSV)", UiKit.green()))
+        colCard.addView(UiKit.cardTitle(activity, "COLOR PICKER (HEX / RGB / HSV)", UiKit.green()))
         val swatch = View(activity).apply {
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, UiKit.dp(activity, 64)).apply {
                 bottomMargin = UiKit.dp(activity, 8)
