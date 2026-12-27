@@ -77,9 +77,7 @@ object RfSignalLabKt {
             if (Build.VERSION.SDK_INT >= 24 && activeGnssCallback != null) {
                 activeLocMgr?.unregisterGnssStatusCallback(activeGnssCallback as GnssStatus.Callback)
             }
-            if (activeLocListener != null) {
-                activeLocMgr?.removeUpdates(activeLocListener!!)
-            }
+            activeLocListener?.let { activeLocMgr?.removeUpdates(it) }
         } catch (_: Throwable) {}
         activeGnssCallback = null
         activeLocListener = null
@@ -720,7 +718,7 @@ object RfSignalLabKt {
             if (Build.VERSION.SDK_INT >= 24 && activeGnssCallback != null) {
                 activeLocMgr?.unregisterGnssStatusCallback(activeGnssCallback as GnssStatus.Callback)
             }
-            if (activeLocListener != null) activeLocMgr?.removeUpdates(activeLocListener!!)
+            activeLocListener?.let { activeLocMgr?.removeUpdates(it) }
         } catch (_: Throwable) {}
 
         try {

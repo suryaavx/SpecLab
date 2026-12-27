@@ -55,7 +55,7 @@ object DeveloperExtrasKt {
         devCard.addView(UiKit.kvRow(activity, "Optional Root Mode", if (rootOptIn) "OPTED IN" else "OFF (Play-Safe Default)", if (rootOptIn) UiKit.amber() else UiKit.green()))
         devCard.addView(UiKit.neonButton(activity, if (rootOptIn) "Disable Optional Root Mode" else "Enable Optional Root Mode (Opt-In)", UiKit.accentSecondary(activity)) {
             if (!rootOptIn) {
-                AlertDialog.Builder(activity)
+                UiKit.dialogBuilder(activity)
                     .setTitle("Optional Root Mode")
                     .setMessage("Root mode is strictly optional and disabled by default to remain Google Play compliant. Enabling it attempts read-only sysfs queries (GPU clocks, exact voltages) on rooted devices only.")
                     .setPositiveButton("Enable") { _, _ ->
@@ -112,7 +112,7 @@ object DeveloperExtrasKt {
                     textSize = 11f
                 }
                 sv.addView(tv)
-                AlertDialog.Builder(activity)
+                UiKit.dialogBuilder(activity)
                     .setTitle(title)
                     .setView(sv)
                     .setPositiveButton("Close", null)

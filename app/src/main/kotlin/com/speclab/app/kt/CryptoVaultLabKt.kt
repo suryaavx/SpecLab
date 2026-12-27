@@ -196,12 +196,12 @@ object CryptoVaultLabKt {
             .filter { (it.flags and ApplicationInfo.FLAG_SYSTEM) == 0 }
             .sortedBy { pm.getApplicationLabel(it).toString().lowercase(Locale.US) }
         val names = apps.map { "${pm.getApplicationLabel(it)} (${it.packageName})" }.toTypedArray()
-        AlertDialog.Builder(activity)
+        UiKit.dialogBuilder(activity)
             .setTitle("Select App to Inspect Signature")
             .setItems(names) { _, which ->
                 val app = apps[which]
                 val info = inspectAppSignature(pm, app)
-                AlertDialog.Builder(activity)
+                UiKit.dialogBuilder(activity)
                     .setTitle(pm.getApplicationLabel(app))
                     .setMessage(info)
                     .setPositiveButton("Copy") { _, _ ->

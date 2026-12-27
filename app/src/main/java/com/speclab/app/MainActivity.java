@@ -343,7 +343,7 @@ public class MainActivity extends Activity {
         updateLivePill();
 
         TextView verChip = new TextView(this);
-        verChip.setText("2.0");
+        verChip.setText(UiKit.appVersionShort(this));
         verChip.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f);
         verChip.setTypeface(Typeface.DEFAULT_BOLD);
         int accHdr = UiKit.accentPrimary(this);
@@ -1128,7 +1128,7 @@ public class MainActivity extends Activity {
             long vc = Build.VERSION.SDK_INT >= 28 ? pi.getLongVersionCode() : pi.versionCode;
             return "SpecLab v" + pi.versionName + " (Build " + vc + ")";
         } catch (Exception e) {
-            return "SpecLab v1.1.0.0";
+            return "SpecLab v" + UiKit.appVersionName(this);
         }
     }
 
@@ -1137,8 +1137,8 @@ public class MainActivity extends Activity {
         String[] pb = b.replaceAll("[^0-9.]", "").split("\\.");
         int len = Math.max(pa.length, pb.length);
         for (int i = 0; i < len; i++) {
-            int va = i < pa.length && !pa[i].isEmpty() ? Integer.parseInt(pa[i]) : 0;
-            int vb = i < pb.length && !pb[i].isEmpty() ? Integer.parseInt(pb[i]) : 0;
+            int va = 0; try { if (i < pa.length && !pa[i].isEmpty()) va = Integer.parseInt(pa[i]); } catch (NumberFormatException ignored) {}
+            int vb = 0; try { if (i < pb.length && !pb[i].isEmpty()) vb = Integer.parseInt(pb[i]); } catch (NumberFormatException ignored) {}
             if (va != vb) return Integer.compare(va, vb);
         }
         return 0;
@@ -1246,7 +1246,7 @@ public class MainActivity extends Activity {
     }
 
     private void showPrivacyPolicy() {
-        new AlertDialog.Builder(this)
+        UiKit.dialogBuilder(this)
                 .setTitle("SpecLab Privacy Policy")
                 .setMessage("• All hardware telemetry, permission audits, benchmarks, and CSV/PDF/JSON reports stay strictly on your device.\n\n• SpecLab never uploads personal or device data without your explicit action.\n\n• Optional permissions (Mic, BLE Scan, Location, Overlay, Notifications) and root mode are strictly opt-in.")
                 .setPositiveButton("Close", null)

@@ -183,7 +183,7 @@ object UsbFlashLabKt {
                     osStatus.text = "Please approve Android's USB permission dialog, then tap Flash again."
                     return@neonButton
                 }
-                AlertDialog.Builder(activity)
+                UiKit.dialogBuilder(activity)
                     .setTitle("Erase & Flash USB Drive?")
                     .setMessage(
                         "Target: ${dev.productName ?: dev.deviceName} " +
@@ -297,7 +297,7 @@ object UsbFlashLabKt {
                     fbStatus.text = "Approve USB permission dialog, then retry."
                     return@neonButton
                 }
-                AlertDialog.Builder(activity)
+                UiKit.dialogBuilder(activity)
                     .setTitle("Flash '$part' via OTG Fastboot?")
                     .setMessage("Target: ${dev.productName ?: "Fastboot Device"}\nPartition: $part\nImage: $fbImageName (${formatBytes(fbImageSize)})\n\nEnsure the image matches the target device and slot.")
                     .setPositiveButton("Flash Now") { _, _ ->
@@ -324,7 +324,7 @@ object UsbFlashLabKt {
                     requestUsbPermission(activity, dev)
                     return@neonButton
                 }
-                AlertDialog.Builder(activity)
+                UiKit.dialogBuilder(activity)
                     .setTitle("Reboot Fastboot Target?")
                     .setMessage("Send 'fastboot reboot' to connected device?")
                     .setPositiveButton("Reboot") { _, _ ->

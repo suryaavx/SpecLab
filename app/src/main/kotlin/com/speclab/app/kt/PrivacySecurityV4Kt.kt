@@ -51,7 +51,7 @@ object PrivacySecurityV4Kt {
             if (wm == null || !wm.isWifiEnabled) Pair("Wi-Fi Disabled", UiKit.textSecondary(activity))
             else if (!connected) Pair("Wi-Fi On (Not Connected)", UiKit.textSecondary(activity))
             else if (Build.VERSION.SDK_INT >= 31) {
-                when (ci!!.currentSecurityType) {
+                when (ci?.currentSecurityType) {
                     WifiInfo.SECURITY_TYPE_OPEN -> Pair("OPEN (Unencrypted — Risk!)", UiKit.red())
                     WifiInfo.SECURITY_TYPE_WEP -> Pair("WEP (Weak/Broken Encryption)", UiKit.red())
                     WifiInfo.SECURITY_TYPE_PSK -> Pair("WPA2-PSK (Secure)", UiKit.green())

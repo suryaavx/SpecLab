@@ -614,7 +614,7 @@ public class TestsController {
                 }));
             }
 
-            AlertDialog dialog = new AlertDialog.Builder(activity)
+            AlertDialog dialog = UiKit.dialogBuilder(activity)
                     .setView(dlgRoot)
                     .create();
 

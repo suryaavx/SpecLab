@@ -454,7 +454,7 @@ object RootLabKt {
                     .map { app -> Pair(pm.getApplicationLabel(app).toString(), app.packageName) }
                     .sortedBy { it.first.lowercase(Locale.US) }
                 val labels = apps.map { "${it.first}\n${it.second}" }.toTypedArray()
-                AlertDialog.Builder(activity)
+                UiKit.dialogBuilder(activity)
                     .setTitle("Select App (${apps.size})")
                     .setItems(labels) { _, which ->
                         val chosen = apps[which]
@@ -567,7 +567,7 @@ object RootLabKt {
     }
 
     private fun confirmRootCmd(activity: Activity, title: String, cmd: String, out: TextView) {
-        AlertDialog.Builder(activity)
+        UiKit.dialogBuilder(activity)
             .setTitle(title)
             .setMessage("Execute 'su -c $cmd'? This requires granted root access.")
             .setPositiveButton("Execute") { _, _ -> runRootAction(activity, cmd, out) }

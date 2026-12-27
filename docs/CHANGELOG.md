@@ -4,6 +4,19 @@ All notable changes to **SpecLab** (`com.speclab.app`) are documented here.
 
 ---
 
+## `v2.2.1` (Build 53) — Terminal Overhaul, Markdown Release Notes & Theme-Aware Dialogs
+
+- **Linux Terminal Overhaul (`LinuxTerminalActivity.kt`)**: Added slide-out navigation drawer with session management and renaming, theme picker, quick commands sheet, symbol strip, search bar with highlighting, optional wake lock (`WAKE_LOCK` permission), transcript copy/share/save, persistent command history, tab completion, Termux-style API builtins, SpecLab builtins, and expanded ANSI/SGR rendering.
+- **Auto-Updater Polish (`AutoUpdaterKt.kt`)**: Added styled Markdown rendering for GitHub release notes (headings, bullets, bold, inline code) up to 4,000 chars, `safeOpenUrl`, `AtomicBoolean` cancellation, `UiKit.isActivityAlive` guards, `HttpURLConnection.disconnect()` cleanup in `finally` blocks, and transparent dialog window backgrounds.
+- **Theme-Aware Dialogs & Dynamic Versioning (`UiKit.java`, `MainActivity.java`, `HardwareCollector.java`, `TestsController.java`, Kotlin modules)**:
+  - Added `UiKit.dialogBuilder`, `UiKit.isActivityAlive`, `UiKit.appVersionName`, and `UiKit.appVersionShort`.
+  - Migrated `AlertDialog.Builder` usages across 14+ Java/Kotlin files to `UiKit.dialogBuilder` for consistent light/dark dialog theming.
+  - Replaced hardcoded version strings in `MainActivity`, `HardwareCollector`, `BenchHistoryKt`, and `AutoUpdaterKt` with dynamic package version helpers.
+  - Fixed unsafe `!!` assertions in `InfoTabsProKt`, `PrivacySecurityV4Kt`, and `RfSignalLabKt`, and guarded `Integer.parseInt` in `MainActivity`.
+- **Preserved During Import**: Kept the 12 Auto-Updater localization keys in `AppStringsKt.kt` and `All (45)` fallback filter label in `ToolsController.java`.
+
+---
+
 ## `v2.2.0.0` (Build 50) — 18 Languages, Streamlined Onboarding & Live-Tick Polish
 
 - **18-Language Localization (`OnboardingLangKt.kt`, `AppStringsKt.kt`)**: Expanded interface localization from 8 to 18 languages (added Telugu, Kannada, Malayalam, Bengali, Marathi, Portuguese, Italian, Russian, Korean, and Chinese) with theme-aware searchable language and country pickers.

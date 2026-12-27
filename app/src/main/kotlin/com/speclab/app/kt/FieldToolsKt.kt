@@ -265,7 +265,7 @@ object FieldToolsKt {
                 val passEt = EditText(activity).apply { hint = "Wi-Fi Password (leave empty if Open)" }
                 box.addView(ssidEt)
                 box.addView(passEt)
-                AlertDialog.Builder(activity)
+                UiKit.dialogBuilder(activity)
                     .setTitle("Wi-Fi QR Code Builder")
                     .setView(box)
                     .setPositiveButton("Build QR") { _, _ ->

@@ -685,7 +685,7 @@ object MegaToolsV3Kt {
                     .map { app -> Triple(pm.getApplicationLabel(app).toString(), app.packageName, app.sourceDir) }
                     .sortedBy { it.first.lowercase(Locale.US) }
                 val labels = apps.map { "${it.first}\n${it.second}" }.toTypedArray()
-                AlertDialog.Builder(activity)
+                UiKit.dialogBuilder(activity)
                     .setTitle("Inspect App APK (${apps.size})")
                     .setItems(labels) { _, which ->
                         val chosen = apps[which]

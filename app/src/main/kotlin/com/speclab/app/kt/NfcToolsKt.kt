@@ -286,7 +286,7 @@ object NfcToolsKt {
         ))
         utilCard.addView(UiKit.buttonRow(activity,
             UiKit.neonButton(activity, "Lock Tag (Permanent Read-Only)", red) {
-                AlertDialog.Builder(activity)
+                UiKit.dialogBuilder(activity)
                     .setTitle("Permanent NFC Lock Warning")
                     .setMessage("Locking an NFC tag makes it permanently read-only and CANNOT be undone. Continue and arm LOCK mode?")
                     .setPositiveButton("Arm Lock Mode") { _, _ ->

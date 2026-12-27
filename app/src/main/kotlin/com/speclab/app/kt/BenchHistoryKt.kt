@@ -344,7 +344,7 @@ object BenchHistoryKt {
 
         // Footer
         val footP = Paint(subP).apply { textSize = 26f; textAlign = Paint.Align.CENTER }
-        c.drawText("Generated offline by SpecLab v1.7.0.0  •  github.com/suryaavx/SpecLab", w / 2f, 1265f, footP)
+        c.drawText("Generated offline by SpecLab v${UiKit.appVersionName(ctx)}  •  github.com/suryaavx/SpecLab", w / 2f, 1265f, footP)
         return bmp
     }
 
@@ -355,7 +355,7 @@ object BenchHistoryKt {
             val p = UiKit.dp(activity, 12)
             setPadding(p, p, p, p)
         }
-        AlertDialog.Builder(activity)
+        UiKit.dialogBuilder(activity)
             .setTitle("SpecLab Device Spec Card")
             .setView(iv)
             .setPositiveButton("Save to Gallery") { _, _ ->

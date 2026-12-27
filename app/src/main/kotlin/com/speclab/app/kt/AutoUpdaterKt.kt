@@ -1,7 +1,6 @@
 package com.speclab.app.kt
 
 import android.app.Activity
-import android.app.AlertDialog
 import android.content.ContentProvider
 import android.content.ContentValues
 import android.content.Context
@@ -10,6 +9,7 @@ import android.database.Cursor
 import android.database.MatrixCursor
 import android.graphics.Color
 import android.graphics.Typeface
+import android.graphics.drawable.ColorDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.Handler
@@ -17,6 +17,12 @@ import android.os.Looper
 import android.os.ParcelFileDescriptor
 import android.provider.OpenableColumns
 import android.provider.Settings
+import android.text.SpannableStringBuilder
+import android.text.Spanned
+import android.text.style.ForegroundColorSpan
+import android.text.style.RelativeSizeSpan
+import android.text.style.StyleSpan
+import android.text.style.TypefaceSpan
 import android.view.Gravity
 import android.view.ViewGroup
 import android.widget.LinearLayout
@@ -159,10 +165,18 @@ object AutoUpdaterKt {
         val prefs = UiKit.prefs(activity)
         if (!prefs.getBoolean("auto_check_updates", true)) return
         ui.postDelayed({
-            if (!activity.isFinishing) {
+            if (UiKit.isActivityAlive(activity)) {
                 checkForUpdates(activity, silentIfUpToDate = true)
             }
         }, 1200L)
+    }
+
+    private fun safeOpenUrl(activity: Activity, url: String) {
+        try {
+            activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+        } catch (_: Throwable) {
+            Toast.makeText(activity, "Could not open browser for link", Toast.LENGTH_SHORT).show()
+        }
     }
 
     private fun fetchLatestReleaseJson(): JSONObject {
@@ -173,14 +187,18 @@ object AutoUpdaterKt {
             setRequestProperty("Accept", "application/vnd.github+json")
             setRequestProperty("User-Agent", "SpecLab-Android")
         }
-        val code = conn.responseCode
-        if (code == 200) {
-            val txt = BufferedReader(InputStreamReader(conn.inputStream)).use { it.readText() }
-            return JSONObject(txt)
+        val code: Int
+        try {
+            code = conn.responseCode
+            if (code == 200) {
+                val txt = BufferedReader(InputStreamReader(conn.inputStream)).use { it.readText() }
+                return JSONObject(txt)
+            }
+        } finally {
+            conn.disconnect()
         }
-        conn.disconnect()
+
         if (code == 404) {
-            // Fallback to /releases?per_page=1 (covers pre-releases)
             val c2 = (URL(RELEASES_LIST_API).openConnection() as HttpURLConnection).apply {
                 requestMethod = "GET"
                 connectTimeout = 8000
@@ -188,10 +206,14 @@ object AutoUpdaterKt {
                 setRequestProperty("Accept", "application/vnd.github+json")
                 setRequestProperty("User-Agent", "SpecLab-Android")
             }
-            if (c2.responseCode == 200) {
-                val txt2 = BufferedReader(InputStreamReader(c2.inputStream)).use { it.readText() }
-                val arr = JSONArray(txt2)
-                if (arr.length() > 0) return arr.getJSONObject(0)
+            try {
+                if (c2.responseCode == 200) {
+                    val txt2 = BufferedReader(InputStreamReader(c2.inputStream)).use { it.readText() }
+                    val arr = JSONArray(txt2)
+                    if (arr.length() > 0) return arr.getJSONObject(0)
+                }
+            } finally {
+                c2.disconnect()
             }
             throw Exception("No GitHub Releases published yet")
         }
@@ -211,10 +233,10 @@ object AutoUpdaterKt {
                 val latestTag = obj.optString("tag_name", "").trim()
                 val relName = obj.optString("name", latestTag).trim()
                 var notes = obj.optString("body", "").trim()
-                if (notes.length > 1000) notes = notes.substring(0, 1000) + "\n…"
+                if (notes.length > 4000) notes = notes.substring(0, 4000).trimEnd() + "\n..."
                 val htmlUrl = obj.optString("html_url", "https://github.com/suryaavx/SpecLab/releases")
 
-                // Prefer direct .apk asset; fallback to *-APK.zip (auto-extracted on device!)
+                // Prefer direct .apk asset; fallback to *-APK.zip (auto-extracted on device)
                 var assetUrl = ""
                 var assetName = "SpecLab-$latestTag.apk"
                 var assetSize = 0L
@@ -264,7 +286,7 @@ object AutoUpdaterKt {
                 }
 
                 ui.post {
-                    if (activity.isFinishing) return@post
+                    if (!UiKit.isActivityAlive(activity)) return@post
                     if (newer) {
                         bannerListener?.onUpdateAvailable(latestTag)
                         if (!silentIfUpToDate || !popupShownThisSession) {
@@ -275,11 +297,11 @@ object AutoUpdaterKt {
                             )
                         }
                     } else if (!silentIfUpToDate) {
-                        AlertDialog.Builder(activity)
+                        UiKit.dialogBuilder(activity)
                             .setTitle(AppStringsKt.tr(activity, "upd_uptodate_title"))
                             .setMessage("v$currentVer  •  GitHub: ${latestTag.ifEmpty { "v$currentVer" }}")
                             .setPositiveButton(AppStringsKt.tr(activity, "upd_rel_page")) { _, _ ->
-                                activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(htmlUrl)))
+                                safeOpenUrl(activity, htmlUrl)
                             }
                             .setNegativeButton("OK", null)
                             .show()
@@ -287,7 +309,7 @@ object AutoUpdaterKt {
                 }
             } catch (t: Throwable) {
                 ui.post {
-                    if (activity.isFinishing) return@post
+                    if (!UiKit.isActivityAlive(activity)) return@post
                     val cachedTag = getCachedUpdateTag(activity)
                     if (silentIfUpToDate && cachedTag != null) {
                         bannerListener?.onUpdateAvailable(cachedTag)
@@ -303,6 +325,137 @@ object AutoUpdaterKt {
         }.start()
     }
 
+    /**
+     * Converts GitHub Markdown release notes (## headings, ### subheadings, dash/asterisk bullets,
+     * **bold**, and `inline code`) into clean styled Android text with zero raw Markdown symbols.
+     */
+    private fun formatReleaseNotesMarkdown(
+        ctx: Context,
+        rawNotes: String,
+        relName: String
+    ): CharSequence {
+        val sb = SpannableStringBuilder()
+        val textPri = UiKit.textPrimary(ctx)
+        val accent = UiKit.accentPrimary(ctx)
+        val textSec = UiKit.textSecondary(ctx)
+
+        val cleaned = rawNotes.replace("\r\n", "\n").replace("\r", "\n").trim()
+        val lines = if (cleaned.isNotEmpty()) cleaned.split("\n") else emptyList()
+
+        // Only prepend relName if the body doesn't already start with a Markdown heading
+        val firstNonEmpty = lines.firstOrNull { it.trim().isNotEmpty() }?.trim() ?: ""
+        if (relName.isNotEmpty() && !firstNonEmpty.startsWith("#")) {
+            val s = sb.length
+            sb.append(relName)
+            sb.setSpan(StyleSpan(Typeface.BOLD), s, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            sb.setSpan(RelativeSizeSpan(1.08f), s, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            sb.setSpan(ForegroundColorSpan(textPri), s, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            if (lines.isNotEmpty()) sb.append("\n\n")
+        }
+
+        var prevBlank = true
+        for (rawLine in lines) {
+            val trimmed = rawLine.trim()
+            if (trimmed.isEmpty()) {
+                if (!prevBlank && sb.isNotEmpty()) {
+                    sb.append("\n")
+                    prevBlank = true
+                }
+                continue
+            }
+            // Skip horizontal rules
+            if (trimmed == "---" || trimmed == "***" || trimmed == "___") continue
+
+            if (sb.isNotEmpty() && !sb.endsWith("\n")) sb.append("\n")
+
+            when {
+                trimmed.startsWith("### ") -> {
+                    if (!prevBlank && sb.isNotEmpty()) sb.append("\n")
+                    val content = trimmed.removePrefix("### ").trim()
+                    val s = sb.length
+                    appendInlineMarkdown(sb, content, accent, accent)
+                    sb.setSpan(StyleSpan(Typeface.BOLD), s, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    sb.setSpan(RelativeSizeSpan(1.04f), s, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    sb.setSpan(ForegroundColorSpan(accent), s, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    prevBlank = false
+                }
+                trimmed.startsWith("## ") -> {
+                    if (!prevBlank && sb.isNotEmpty()) sb.append("\n")
+                    val content = trimmed.removePrefix("## ").trim()
+                    val s = sb.length
+                    appendInlineMarkdown(sb, content, textPri, accent)
+                    sb.setSpan(StyleSpan(Typeface.BOLD), s, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    sb.setSpan(RelativeSizeSpan(1.10f), s, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    sb.setSpan(ForegroundColorSpan(textPri), s, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    prevBlank = false
+                }
+                trimmed.startsWith("# ") -> {
+                    if (!prevBlank && sb.isNotEmpty()) sb.append("\n")
+                    val content = trimmed.removePrefix("# ").trim()
+                    val s = sb.length
+                    appendInlineMarkdown(sb, content, textPri, accent)
+                    sb.setSpan(StyleSpan(Typeface.BOLD), s, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    sb.setSpan(RelativeSizeSpan(1.14f), s, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    sb.setSpan(ForegroundColorSpan(textPri), s, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    prevBlank = false
+                }
+                trimmed.startsWith("- ") || trimmed.startsWith("* ") || trimmed.startsWith("• ") -> {
+                    val content = trimmed.substring(2).trim()
+                    val bs = sb.length
+                    sb.append("•  ")
+                    sb.setSpan(ForegroundColorSpan(accent), bs, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    sb.setSpan(StyleSpan(Typeface.BOLD), bs, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    appendInlineMarkdown(sb, content, textPri, accent)
+                    prevBlank = false
+                }
+                else -> {
+                    appendInlineMarkdown(sb, trimmed, textSec, accent)
+                    prevBlank = false
+                }
+            }
+        }
+        return sb
+    }
+
+    private fun appendInlineMarkdown(
+        sb: SpannableStringBuilder,
+        text: String,
+        baseColor: Int,
+        codeColor: Int
+    ) {
+        var i = 0
+        val n = text.length
+        while (i < n) {
+            if (i + 1 < n && text[i] == '*' && text[i + 1] == '*') {
+                val end = text.indexOf("**", i + 2)
+                if (end > i + 2) {
+                    val start = sb.length
+                    sb.append(text.substring(i + 2, end))
+                    sb.setSpan(StyleSpan(Typeface.BOLD), start, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    sb.setSpan(ForegroundColorSpan(baseColor), start, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    i = end + 2
+                    continue
+                }
+            }
+            if (text[i] == '`') {
+                val end = text.indexOf('`', i + 1)
+                if (end > i + 1) {
+                    val start = sb.length
+                    sb.append(text.substring(i + 1, end))
+                    sb.setSpan(TypefaceSpan("monospace"), start, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    sb.setSpan(ForegroundColorSpan(codeColor), start, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    sb.setSpan(RelativeSizeSpan(0.95f), start, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    i = end + 1
+                    continue
+                }
+            }
+            val start = sb.length
+            sb.append(text[i])
+            sb.setSpan(ForegroundColorSpan(baseColor), start, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            i++
+        }
+    }
+
     private fun showUpdateReminderDialog(
         activity: Activity,
         currentVer: String,
@@ -314,6 +467,7 @@ object AutoUpdaterKt {
         apkSize: Long,
         htmlUrl: String
     ) {
+        if (!UiKit.isActivityAlive(activity)) return
         val accent = UiKit.accentPrimary(activity)
         val coral = UiKit.accentSecondary(activity)
         val cardBg = UiKit.cardColor(activity)
@@ -326,7 +480,7 @@ object AutoUpdaterKt {
             orientation = LinearLayout.VERTICAL
             val p = UiKit.dp(activity, 20)
             setPadding(p, p, p, UiKit.dp(activity, 14))
-            setBackgroundColor(cardBg)
+            background = UiKit.roundedRect(cardBg, border, 20, 1, activity)
         }
 
         val badge = TextView(activity).apply {
@@ -400,25 +554,30 @@ object AutoUpdaterKt {
         root.addView(verBox)
 
         if (notes.isNotEmpty() || relName.isNotEmpty()) {
+            val screenH = activity.resources.displayMetrics.heightPixels
+            val notesHeight = minOf(UiKit.dp(activity, 230), (screenH * 0.28f).toInt().coerceAtLeast(UiKit.dp(activity, 150)))
             val notesScroll = ScrollView(activity).apply {
                 layoutParams = LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, UiKit.dp(activity, 130)
+                    ViewGroup.LayoutParams.MATCH_PARENT, notesHeight
                 ).apply { bottomMargin = UiKit.dp(activity, 14) }
                 background = UiKit.roundedRect(UiKit.bgColor(activity), border, 12, 1, activity)
-                val np = UiKit.dp(activity, 12)
-                setPadding(np, np, np, np)
+                val np = UiKit.dp(activity, 14)
+                setPadding(np, UiKit.dp(activity, 12), np, UiKit.dp(activity, 12))
+                isVerticalScrollBarEnabled = true
+                isScrollbarFadingEnabled = false
+                clipToPadding = false
             }
             val notesTv = TextView(activity).apply {
-                text = (if (relName.isNotEmpty()) "$relName\n\n" else "") + notes
-                textSize = 12f
+                text = formatReleaseNotesMarkdown(activity, notes, relName)
+                textSize = 12.5f
                 setTextColor(textPri)
-                setLineSpacing(0f, 1.2f)
+                setLineSpacing(UiKit.dp(activity, 2).toFloat(), 1.22f)
             }
             notesScroll.addView(notesTv)
             root.addView(notesScroll)
         }
 
-        val dlg = AlertDialog.Builder(activity)
+        val dlg = UiKit.dialogBuilder(activity)
             .setView(root)
             .setCancelable(true)
             .create()
@@ -440,7 +599,7 @@ object AutoUpdaterKt {
                 if (apkUrl.isNotEmpty()) {
                     downloadAndInstallApk(activity, apkUrl, apkName, apkSize)
                 } else {
-                    activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(htmlUrl)))
+                    safeOpenUrl(activity, htmlUrl)
                 }
             }
         }
@@ -460,7 +619,7 @@ object AutoUpdaterKt {
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
             setOnClickListener {
                 dlg.dismiss()
-                activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(htmlUrl)))
+                safeOpenUrl(activity, htmlUrl)
             }
         }
         val laterBtn = TextView(activity).apply {
@@ -477,9 +636,11 @@ object AutoUpdaterKt {
         root.addView(secondaryRow)
 
         dlg.show()
+        dlg.window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
     }
 
     private fun downloadAndInstallApk(activity: Activity, apkUrl: String, fileName: String, expectedSize: Long) {
+        if (!UiKit.isActivityAlive(activity)) return
         val box = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
             val p = UiKit.dp(activity, 20)
@@ -488,6 +649,7 @@ object AutoUpdaterKt {
         val statusTv = TextView(activity).apply {
             text = "Connecting to GitHub Releases..."
             textSize = 13f
+            setTextColor(UiKit.textPrimary(activity))
             setPadding(0, 0, 0, UiKit.dp(activity, 10))
         }
         val pb = ProgressBar(activity, null, android.R.attr.progressBarStyleHorizontal).apply {
@@ -497,19 +659,20 @@ object AutoUpdaterKt {
         box.addView(statusTv)
         box.addView(pb)
 
-        var cancelled = false
-        val dlg = AlertDialog.Builder(activity)
+        val cancelled = java.util.concurrent.atomic.AtomicBoolean(false)
+        val dlg = UiKit.dialogBuilder(activity)
             .setTitle("Downloading Update")
             .setView(box)
             .setCancelable(false)
             .setNegativeButton("Cancel") { d, _ ->
-                cancelled = true
+                cancelled.set(true)
                 d.dismiss()
             }
             .create()
         dlg.show()
 
         Thread {
+            var conn: HttpURLConnection? = null
             try {
                 val updatesDir = File(activity.cacheDir, "updates").apply { mkdirs() }
                 updatesDir.listFiles()?.forEach { it.delete() }
@@ -517,34 +680,35 @@ object AutoUpdaterKt {
                 val downloadedFile = File(updatesDir, safeName)
 
                 var currentUrl = apkUrl
-                var conn: HttpURLConnection
                 var redirects = 0
                 while (true) {
-                    conn = (URL(currentUrl).openConnection() as HttpURLConnection).apply {
+                    val c = (URL(currentUrl).openConnection() as HttpURLConnection).apply {
                         instanceFollowRedirects = false
                         connectTimeout = 12000
                         readTimeout = 25000
                         setRequestProperty("User-Agent", "SpecLab-Android")
                     }
-                    val code = conn.responseCode
+                    conn = c
+                    val code = c.responseCode
                     if (code in 300..399 && redirects < 6) {
-                        val loc = conn.getHeaderField("Location") ?: break
-                        conn.disconnect()
+                        val loc = c.getHeaderField("Location") ?: break
+                        c.disconnect()
                         currentUrl = loc
                         redirects++
                     } else break
                 }
-                if (conn.responseCode != 200) throw Exception("HTTP ${conn.responseCode}")
-                val total = conn.contentLengthLong.takeIf { it > 0 } ?: expectedSize
+                val activeConn = conn ?: throw Exception("Connection failed")
+                if (activeConn.responseCode != 200) throw Exception("HTTP ${activeConn.responseCode}")
+                val total = activeConn.contentLengthLong.takeIf { it > 0 } ?: expectedSize
 
                 val startMs = System.currentTimeMillis()
-                BufferedInputStream(conn.inputStream).use { input ->
+                BufferedInputStream(activeConn.inputStream).use { input ->
                     FileOutputStream(downloadedFile).use { output ->
                         val buf = ByteArray(16384)
                         var downloaded = 0L
                         var lastUiMs = 0L
                         while (true) {
-                            if (cancelled) {
+                            if (cancelled.get()) {
                                 downloadedFile.delete()
                                 return@Thread
                             }
@@ -572,7 +736,7 @@ object AutoUpdaterKt {
                     }
                 }
 
-                // If release asset was a *-APK.zip, extract the .apk automatically!
+                // If release asset was a *-APK.zip, extract the .apk automatically
                 var finalApk = downloadedFile
                 if (safeName.lowercase(Locale.US).endsWith(".zip")) {
                     ui.post { statusTv.text = "Extracting APK from ZIP archive..." }
@@ -609,23 +773,26 @@ object AutoUpdaterKt {
 
                 ui.post {
                     if (dlg.isShowing) dlg.dismiss()
-                    if (!activity.isFinishing) triggerApkInstall(activity, finalApk)
+                    if (UiKit.isActivityAlive(activity)) triggerApkInstall(activity, finalApk)
                 }
             } catch (t: Throwable) {
                 ui.post {
                     if (dlg.isShowing) dlg.dismiss()
-                    if (!cancelled) {
+                    if (!cancelled.get() && UiKit.isActivityAlive(activity)) {
                         Toast.makeText(activity, "Update download failed: ${t.message}", Toast.LENGTH_LONG).show()
                     }
                 }
+            } finally {
+                try { conn?.disconnect() } catch (_: Throwable) {}
             }
         }.start()
     }
 
     private fun triggerApkInstall(activity: Activity, apkFile: File) {
+        if (!UiKit.isActivityAlive(activity)) return
         if (Build.VERSION.SDK_INT >= 26 && !activity.packageManager.canRequestPackageInstalls()) {
             pendingInstallApk = apkFile
-            AlertDialog.Builder(activity)
+            UiKit.dialogBuilder(activity)
                 .setTitle("Allow SpecLab to Install Updates")
                 .setMessage("Android requires a one-time permission so SpecLab can install the downloaded update. Tap Open Settings, allow SpecLab, then press Back — installation will resume automatically.")
                 .setPositiveButton("Open Settings") { _, _ ->
@@ -654,13 +821,7 @@ object AutoUpdaterKt {
         }
     }
 
-    private fun getInstalledVersion(ctx: Context): String {
-        return try {
-            ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName ?: "2.2.0.0"
-        } catch (_: Throwable) {
-            "2.2.0.0"
-        }
-    }
+    private fun getInstalledVersion(ctx: Context): String = UiKit.appVersionName(ctx)
 
     private fun compareSemVer(a: String, b: String): Int {
         val pa = a.replace(Regex("[^0-9.]"), "").split(".")

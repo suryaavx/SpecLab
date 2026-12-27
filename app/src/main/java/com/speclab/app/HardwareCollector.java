@@ -602,7 +602,7 @@ public class HardwareCollector {
 
         if ("json".equalsIgnoreCase(format)) {
             JSONObject root = new JSONObject();
-            root.put("app", "SpecLab v1.0.0");
+            root.put("app", "SpecLab v" + UiKit.appVersionName(ctx));
             root.put("generatedAt", ts);
             for (Map.Entry<String, Map<String, String>> sec : sections.entrySet()) {
                 JSONObject o = new JSONObject();
@@ -623,7 +623,7 @@ public class HardwareCollector {
             return out;
         } else if ("txt".equalsIgnoreCase(format)) {
             StringBuilder sb = new StringBuilder();
-            sb.append("=== SPECLAB v2.2.0.0 HARDWARE REPORT ===\nGenerated: ").append(ts).append("\n\n");
+            sb.append("=== SPECLAB v").append(UiKit.appVersionName(ctx)).append(" HARDWARE REPORT ===\nGenerated: ").append(ts).append("\n\n");
             for (Map.Entry<String, Map<String, String>> sec : sections.entrySet()) {
                 sb.append("[").append(sec.getKey().toUpperCase(Locale.US)).append("]\n");
                 for (Map.Entry<String, String> kv : sec.getValue().entrySet()) {

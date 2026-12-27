@@ -5,13 +5,13 @@
 ![Android](https://img.shields.io/badge/Android-5.0%2B-3DDC84?logo=android&logoColor=white)
 ![Language](https://img.shields.io/badge/Java%20%2B%20Kotlin-7F52FF)
 ![License](https://img.shields.io/badge/License-MIT-blue)
-![Version](https://img.shields.io/badge/Version-v2.2.0.0-0D9488)
+![Version](https://img.shields.io/badge/Version-v2.2.1-0D9488)
 
 SpecLab is a privacy-focused Android suite for hardware inspection, device benchmarking, network and RF analysis, storage checks, and developer utilities. It runs locally, uses no ad or analytics SDKs, and includes offline engineering reference data and calibration assets.
 
 - **Package:** `com.speclab.app`
-- **Version:** `2.2.0.0`
-- **Build:** `50`
+- **Version:** `2.2.1`
+- **Build:** `53`
 - **Minimum Android:** 5.0 (API 21)
 - **Target Android:** API 34
 - **Architecture:** Java and Kotlin
@@ -27,7 +27,7 @@ SpecLab is a privacy-focused Android suite for hardware inspection, device bench
   <img src="docs/screenshots/Screenshot_2026-12-10-14-24-58-808_com.speclab.app.jpg" alt="SpecLab appearance settings" width="220">
 </p>
 
-## What's in v2.2.0.0
+## What's in v2.2.1
 
 ### Studio experience
 
@@ -84,14 +84,14 @@ The app packages offline reference and calibration assets, plus an Alpine Linux 
 
 Download the latest release from [GitHub Releases](https://github.com/suryaavx/SpecLab/releases).
 
-1. Download `SpecLab-v2.2.0.0.apk`, or extract the APK from `SpecLab-v2.2.0.0-APK.zip`.
+1. Download `SpecLab-v2.2.1.apk`, or extract the APK from `SpecLab-v2.2.1-APK.zip`.
 2. On Android, enable **Install unknown apps** for the app used to open the APK.
 3. Open the APK and complete installation.
 
 To verify the release APK:
 
 ```bash
-apksigner verify --print-certs SpecLab-v2.2.0.0.apk
+apksigner verify --print-certs SpecLab-v2.2.1.apk
 ```
 
 Release certificate SHA-256:
@@ -135,7 +135,7 @@ chmod +x scripts/build.sh
 ./scripts/build.sh
 ```
 
-The script creates `SpecLab-v2.2.0.0.apk` in the repository root. If no signing keystore is present, it produces an unsigned aligned APK.
+The script creates `SpecLab-v2.2.1.apk` in the repository root. If no signing keystore is present, it produces an unsigned aligned APK.
 
 To build through GitHub Actions, see [`.github/workflows/build.yml`](.github/workflows/build.yml). The standalone script is [`scripts/build.sh`](scripts/build.sh).
 

@@ -417,7 +417,7 @@ object InfoTabsProKt {
         ))
 
         scroll.addView(box)
-        AlertDialog.Builder(activity)
+        UiKit.dialogBuilder(activity)
             .setTitle(app.name)
             .setView(scroll)
             .setPositiveButton("Close", null)
@@ -700,7 +700,7 @@ object InfoTabsProKt {
             override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
         }
 
-        val dlg = AlertDialog.Builder(activity)
+        val dlg = UiKit.dialogBuilder(activity)
             .setTitle("Live Sensor: ${s.name}")
             .setView(box)
             .setPositiveButton("Close", null)
@@ -736,7 +736,7 @@ object InfoTabsProKt {
         val camCards = ArrayList<LinearLayout>()
         for (id in ids) {
             try {
-                val c = cm!!.getCameraCharacteristics(id)
+                val c = cm?.getCameraCharacteristics(id) ?: continue
                 val facing = when (c.get(CameraCharacteristics.LENS_FACING)) {
                     CameraCharacteristics.LENS_FACING_BACK -> "Rear (Back)"
                     CameraCharacteristics.LENS_FACING_FRONT -> "Front (Selfie)"
@@ -1066,7 +1066,7 @@ object InfoTabsProKt {
                     else -> "Audio Type #${ep.type}"
                 }
                 val rates = ep.sampleRates
-                val rateStr = if (rates.isNotEmpty()) "${rates.maxOrNull()!! / 1000} kHz" else "Auto"
+                val rateStr = rates.maxOrNull()?.let { "${it / 1000} kHz" } ?: "Auto"
                 val chs = ep.channelCounts
                 val chStr = if (chs.isNotEmpty()) "${chs.maxOrNull()}ch" else ""
                 epCard.addView(UiKit.kvRow(activity, "[$dir] $typeName", "$rateStr $chStr • ${ep.productName}".trim(), if (ep.isSink) accent else green))

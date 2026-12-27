@@ -1521,4 +1521,32 @@ public class UiKit {
         return d;
     }
 
+
+    public static android.app.AlertDialog.Builder dialogBuilder(Context ctx) {
+        int themeRes = isLight(ctx)
+                ? android.R.style.Theme_Material_Light_Dialog_Alert
+                : android.R.style.Theme_Material_Dialog_Alert;
+        return new android.app.AlertDialog.Builder(ctx, themeRes);
+    }
+
+    public static boolean isActivityAlive(android.app.Activity a) {
+        if (a == null || a.isFinishing()) return false;
+        if (Build.VERSION.SDK_INT >= 17 && a.isDestroyed()) return false;
+        return true;
+    }
+
+    public static String appVersionName(Context ctx) {
+        try {
+            String vn = ctx.getPackageManager().getPackageInfo(ctx.getPackageName(), 0).versionName;
+            if (vn != null && !vn.trim().isEmpty()) return vn.trim();
+        } catch (Throwable ignored) {}
+        return "2.2.1";
+    }
+
+    public static String appVersionShort(Context ctx) {
+        String vn = appVersionName(ctx);
+        String[] parts = vn.split("\\.");
+        if (parts.length >= 2) return parts[0] + "." + parts[1];
+        return vn;
+    }
 }

@@ -129,7 +129,7 @@ object OfflineHardwareDbKt {
         box.addView(UiKit.kvRow(activity, "Reference Score", "~${m["score"] ?: "0"} pts", green))
         scroll.addView(box)
 
-        AlertDialog.Builder(activity)
+        UiKit.dialogBuilder(activity)
             .setTitle(m["name"] ?: "Chip Spec Sheet")
             .setView(scroll)
             .setPositiveButton("Close", null)

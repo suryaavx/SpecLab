@@ -262,7 +262,7 @@ object ToolGuidesKt {
 
         scroll.addView(box)
 
-        AlertDialog.Builder(activity)
+        UiKit.dialogBuilder(activity)
             .setTitle("${g.title} Guide")
             .setView(scroll)
             .setPositiveButton("Got It", null)
