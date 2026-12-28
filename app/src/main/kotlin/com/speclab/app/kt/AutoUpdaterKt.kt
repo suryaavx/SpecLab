@@ -82,11 +82,16 @@ class ApkFileProvider : ContentProvider() {
     }
 
     private fun resolveFile(uri: Uri): File? {
-        val name = uri.lastPathSegment?.replace("/", "")?.replace("..", "") ?: return null
+        val name = uri.lastPathSegment ?: return null
+        if (name.isEmpty() || name.contains("/") || name.contains("\\") || name.contains("..")) return null
         val ctx = context ?: return null
-        val dir = File(ctx.cacheDir, "updates")
-        val f = File(dir, name)
-        return if (f.exists()) f else null
+        return try {
+            val dir = File(ctx.cacheDir, "updates").canonicalFile
+            val f = File(dir, name).canonicalFile
+            if (f.path.startsWith(dir.path + File.separator) && f.exists()) f else null
+        } catch (_: Throwable) {
+            null
+        }
     }
 
     override fun insert(uri: Uri, values: ContentValues?): Uri? = null
@@ -171,9 +176,28 @@ object AutoUpdaterKt {
         }, 1200L)
     }
 
+    private fun isTrustedDownloadUrl(urlStr: String): Boolean {
+        return try {
+            val u = URL(urlStr)
+            val host = u.host.lowercase(Locale.US)
+            u.protocol.equals("https", ignoreCase = true) && (
+                host == "github.com" ||
+                host.endsWith(".github.com") ||
+                host.endsWith(".githubusercontent.com")
+            )
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
     private fun safeOpenUrl(activity: Activity, url: String) {
         try {
-            activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+            val parsed = Uri.parse(url)
+            if (!"https".equals(parsed.scheme, ignoreCase = true)) {
+                Toast.makeText(activity, "Blocked non-HTTPS link", Toast.LENGTH_SHORT).show()
+                return
+            }
+            activity.startActivity(Intent(Intent.ACTION_VIEW, parsed))
         } catch (_: Throwable) {
             Toast.makeText(activity, "Could not open browser for link", Toast.LENGTH_SHORT).show()
         }
@@ -679,9 +703,13 @@ object AutoUpdaterKt {
                 val safeName = fileName.replace(Regex("[^a-zA-Z0-9._-]"), "_")
                 val downloadedFile = File(updatesDir, safeName)
 
+                val maxAssetBytes = 250L * 1024L * 1024L
                 var currentUrl = apkUrl
                 var redirects = 0
                 while (true) {
+                    if (!isTrustedDownloadUrl(currentUrl)) {
+                        throw Exception("Blocked untrusted download URL")
+                    }
                     val c = (URL(currentUrl).openConnection() as HttpURLConnection).apply {
                         instanceFollowRedirects = false
                         connectTimeout = 12000
@@ -693,13 +721,14 @@ object AutoUpdaterKt {
                     if (code in 300..399 && redirects < 6) {
                         val loc = c.getHeaderField("Location") ?: break
                         c.disconnect()
-                        currentUrl = loc
+                        currentUrl = URL(URL(currentUrl), loc).toString()
                         redirects++
                     } else break
                 }
                 val activeConn = conn ?: throw Exception("Connection failed")
                 if (activeConn.responseCode != 200) throw Exception("HTTP ${activeConn.responseCode}")
                 val total = activeConn.contentLengthLong.takeIf { it > 0 } ?: expectedSize
+                if (total > maxAssetBytes) throw Exception("Update file exceeds size limit")
 
                 val startMs = System.currentTimeMillis()
                 BufferedInputStream(activeConn.inputStream).use { input ->
@@ -714,8 +743,12 @@ object AutoUpdaterKt {
                             }
                             val n = input.read(buf)
                             if (n <= 0) break
-                            output.write(buf, 0, n)
                             downloaded += n
+                            if (downloaded > maxAssetBytes) {
+                                downloadedFile.delete()
+                                throw Exception("Update file exceeds size limit")
+                            }
+                            output.write(buf, 0, n)
                             val now = System.currentTimeMillis()
                             if (now - lastUiMs > 120L) {
                                 lastUiMs = now
@@ -736,21 +769,42 @@ object AutoUpdaterKt {
                     }
                 }
 
-                // If release asset was a *-APK.zip, extract the .apk automatically
+                // If release asset was a *-APK.zip, extract the .apk safely with canonical-path and size bounds
                 var finalApk = downloadedFile
                 if (safeName.lowercase(Locale.US).endsWith(".zip")) {
                     ui.post { statusTv.text = "Extracting APK from ZIP archive..." }
+                    val updatesCanon = updatesDir.canonicalFile
                     var extracted: File? = null
                     ZipInputStream(BufferedInputStream(FileInputStream(downloadedFile))).use { zis ->
                         var entry = zis.nextEntry
                         while (entry != null) {
+                            if (cancelled.get()) {
+                                downloadedFile.delete()
+                                return@Thread
+                            }
                             if (!entry.isDirectory && entry.name.lowercase(Locale.US).endsWith(".apk")) {
                                 val outName = File(entry.name).name.replace(Regex("[^a-zA-Z0-9._-]"), "_")
-                                val target = File(updatesDir, outName)
+                                val target = File(updatesCanon, outName).canonicalFile
+                                if (!target.path.startsWith(updatesCanon.path + File.separator)) {
+                                    throw Exception("Invalid APK path inside ZIP")
+                                }
+                                var extractedBytes = 0L
                                 FileOutputStream(target).use { fos ->
                                     val b = ByteArray(16384)
                                     var r: Int
-                                    while (zis.read(b).also { r = it } > 0) fos.write(b, 0, r)
+                                    while (zis.read(b).also { r = it } > 0) {
+                                        if (cancelled.get()) {
+                                            target.delete()
+                                            downloadedFile.delete()
+                                            return@Thread
+                                        }
+                                        extractedBytes += r
+                                        if (extractedBytes > maxAssetBytes) {
+                                            target.delete()
+                                            throw Exception("Extracted APK exceeds size limit")
+                                        }
+                                        fos.write(b, 0, r)
+                                    }
                                 }
                                 extracted = target
                                 break

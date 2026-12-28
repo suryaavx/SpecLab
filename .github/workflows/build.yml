@@ -8,12 +8,40 @@ on:
     branches: [ main ]
   workflow_dispatch:
 
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
+    name: Build APK
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+
+      - name: Run sanity & localization checks
+        run: |
+          bash -n scripts/build.sh
+          python3 - <<'PYEOF'
+          import os, re, xml.etree.ElementTree as ET
+          ET.parse("app/src/main/AndroidManifest.xml")
+          astr = open("app/src/main/kotlin/com/speclab/app/kt/AppStringsKt.kt", encoding="utf-8").read()
+          keys = set(re.findall(r'"([a-z0-9_]+)"\s*->\s*when\s*\(l\)', astr))
+          used = set()
+          for dp, _, fns in os.walk("app/src/main"):
+              for fn in fns:
+                  if fn.endswith((".java", ".kt")):
+                      txt = open(os.path.join(dp, fn), encoding="utf-8", errors="replace").read()
+                      for m in re.finditer(r'AppStringsKt\.tr\([^,]+,\s*"([^"]+)"\)', txt):
+                          used.add(m.group(1))
+          missing = sorted(used - keys)
+          assert not missing, f"Missing AppStringsKt keys: {missing}"
+          print(f"Sanity OK — Manifest valid, AppStringsKt keys: {len(keys)} defined / {len(used)} used / 0 missing")
+          PYEOF
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
@@ -25,18 +53,25 @@ jobs:
         run: |
           curl -fsSL https://github.com/JetBrains/kotlin/releases/download/v1.9.25/kotlin-compiler-1.9.25.zip -o /tmp/kotlinc.zip
           unzip -q /tmp/kotlinc.zip -d /tmp
+          rm -f /tmp/kotlinc.zip
 
       - name: Decode signing keystore (if configured)
-        if: ${{ secrets.SIGNING_KEYSTORE_BASE64 != '' }}
+        env:
+          SIGNING_KEYSTORE_BASE64: ${{ secrets.SIGNING_KEYSTORE_BASE64 }}
         run: |
-          echo "${{ secrets.SIGNING_KEYSTORE_BASE64 }}" | base64 --decode > devicelens_release.jks
+          if [ -n "$SIGNING_KEYSTORE_BASE64" ]; then
+            printf '%s' "$SIGNING_KEYSTORE_BASE64" | base64 --decode > devicelens_release.jks
+            echo "Keystore decoded for signing."
+          else
+            echo "No SIGNING_KEYSTORE_BASE64 secret configured; building unsigned aligned APK."
+          fi
 
       - name: Build SpecLab APK
         env:
           ANDROID_SDK_ROOT: ${{ env.ANDROID_HOME }}
           KOTLIN_HOME: /tmp/kotlinc
-          KEYSTORE_PASS: ${{ secrets.KEYSTORE_PASS || 'devicelens2026' }}
-          KEY_PASS: ${{ secrets.KEY_PASS || 'devicelens2026' }}
+          KEYSTORE_PASS: ${{ secrets.KEYSTORE_PASS }}
+          KEY_PASS: ${{ secrets.KEY_PASS }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS || 'devicelens' }}
           OUT_APK: SpecLab-v2.2.1.apk
         run: |
@@ -48,9 +83,22 @@ jobs:
         with:
           name: SpecLab-v2.2.1-APK
           path: SpecLab-v2.2.1.apk
+          retention-days: 30
 
-      - name: Publish GitHub Release (on tag push)
-        if: startsWith(github.ref, 'refs/tags/v')
+  release:
+    name: Publish GitHub Release
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download built APK artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: SpecLab-v2.2.1-APK
+
+      - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           files: SpecLab-v2.2.1.apk

@@ -360,7 +360,9 @@ SpecLab/
 
 - [Changelog](docs/CHANGELOG.md) — release history and Build `54` changes
 - [Privacy Policy](docs/PRIVACY.md) — zero-tracking, on-device data guarantees
-- [Security Policy](docs/SECURITY.md) — vulnerability reporting and APK verification
+- [Security Policy](docs/SECURITY.md) — vulnerability reporting, hardening, and APK verification
+- [Contributing](CONTRIBUTING.md) — local setup, PR guidelines, and translations
+- [Code of Conduct](CODE_OF_CONDUCT.md) — community standards
 - [MIT License](LICENSE) — open-source licensing terms
 
 ---

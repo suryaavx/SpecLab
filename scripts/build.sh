@@ -15,8 +15,8 @@ KOTLIN_STDLIB="$KOTLIN_HOME/lib/kotlin-stdlib.jar"
 
 KEYSTORE="${KEYSTORE:-$ROOT_DIR/devicelens_release.jks}"
 KEY_ALIAS="${KEY_ALIAS:-devicelens}"
-KEYSTORE_PASS="${KEYSTORE_PASS:-devicelens2026}"
-KEY_PASS="${KEY_PASS:-devicelens2026}"
+KEYSTORE_PASS="${KEYSTORE_PASS:-}"
+KEY_PASS="${KEY_PASS:-}"
 OUT_APK="${OUT_APK:-$ROOT_DIR/SpecLab-v2.2.1.apk}"
 
 rm -rf "$BUILD_DIR"
@@ -71,11 +71,11 @@ PYEOF
 "$BUILD_TOOLS/zipalign" -f -p 4 "$BUILD_DIR/unaligned.apk" "$BUILD_DIR/aligned.apk"
 
 echo "==> [6/6] Signing APK (v1 + v2 + v3)..."
-if [[ -f "$KEYSTORE" ]]; then
-  "$BUILD_TOOLS/apksigner" sign \
+if [[ -f "$KEYSTORE" && -n "$KEYSTORE_PASS" && -n "$KEY_PASS" ]]; then
+  KEYSTORE_PASS="$KEYSTORE_PASS" KEY_PASS="$KEY_PASS" "$BUILD_TOOLS/apksigner" sign \
     --ks "$KEYSTORE" \
-    --ks-pass "pass:$KEYSTORE_PASS" \
-    --key-pass "pass:$KEY_PASS" \
+    --ks-pass "env:KEYSTORE_PASS" \
+    --key-pass "env:KEY_PASS" \
     --ks-key-alias "$KEY_ALIAS" \
     --v1-signing-enabled true \
     --v2-signing-enabled true \
@@ -84,7 +84,7 @@ if [[ -f "$KEYSTORE" ]]; then
     "$BUILD_DIR/aligned.apk"
   "$BUILD_TOOLS/apksigner" verify --print-certs "$OUT_APK"
 else
-  echo "WARNING: Keystore not found at $KEYSTORE; copying unsigned aligned APK to $OUT_APK"
+  echo "WARNING: Keystore or signing credentials not configured; copying unsigned aligned APK to $OUT_APK"
   cp "$BUILD_DIR/aligned.apk" "$OUT_APK"
 fi
 

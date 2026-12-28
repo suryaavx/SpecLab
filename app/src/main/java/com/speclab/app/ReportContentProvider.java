@@ -28,9 +28,17 @@ public class ReportContentProvider extends ContentProvider {
     }
 
     private File resolveFile(Uri uri) {
+        if (getContext() == null) return null;
         String name = uri.getLastPathSegment();
-        if (name == null || name.contains("/") || name.contains("..")) return null;
-        return new File(new File(getContext().getCacheDir(), "reports"), name);
+        if (name == null || name.isEmpty() || name.contains("/") || name.contains("\\") || name.contains("..")) return null;
+        try {
+            File baseDir = new File(getContext().getCacheDir(), "reports").getCanonicalFile();
+            File target = new File(baseDir, name).getCanonicalFile();
+            if (!target.getPath().startsWith(baseDir.getPath() + File.separator)) return null;
+            return target;
+        } catch (Exception e) {
+            return null;
+        }
     }
 
     @Override
