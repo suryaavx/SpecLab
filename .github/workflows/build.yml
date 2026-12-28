@@ -21,7 +21,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Run sanity & localization checks
         run: |
@@ -44,18 +44,27 @@ jobs:
           PYEOF
 
       - name: Set up JDK 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '17'
 
-      - name: Set up Android SDK 34
-        uses: android-actions/setup-android@v3
-
-      - name: Install Android platform 34 & build-tools 34.0.0
+      - name: Ensure Android platform 34 & build-tools 34.0.0
         run: |
-          yes | sdkmanager --licenses > /dev/null || true
-          sdkmanager "platforms;android-34" "build-tools;34.0.0"
+          SDK="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
+          SDKMGR="$(ls -d "$SDK"/cmdline-tools/*/bin/sdkmanager 2>/dev/null | sort -V | tail -n 1)"
+          if [ -z "$SDKMGR" ]; then
+            echo "sdkmanager not found under $SDK" >&2
+            exit 1
+          fi
+          echo "ANDROID_SDK_ROOT=$SDK" >> "$GITHUB_ENV"
+          echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
+          if [ ! -f "$SDK/platforms/android-34/android.jar" ] || [ ! -x "$SDK/build-tools/34.0.0/aapt2" ]; then
+            yes | "$SDKMGR" --licenses > /dev/null || true
+            "$SDKMGR" "platforms;android-34" "build-tools;34.0.0"
+          else
+            echo "Android platform 34 and build-tools 34.0.0 already installed."
+          fi
 
       - name: Install Kotlin 1.9.25 compiler
         run: |
@@ -76,7 +85,6 @@ jobs:
 
       - name: Build SpecLab APK
         env:
-          ANDROID_SDK_ROOT: ${{ env.ANDROID_SDK_ROOT || env.ANDROID_HOME || '/usr/local/lib/android/sdk' }}
           KOTLIN_HOME: /tmp/kotlinc
           KEYSTORE_PASS: ${{ secrets.KEYSTORE_PASS }}
           KEY_PASS: ${{ secrets.KEY_PASS }}
@@ -87,7 +95,7 @@ jobs:
           ./scripts/build.sh
 
       - name: Upload APK artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: SpecLab-v2.2.1-APK
           path: SpecLab-v2.2.1.apk
@@ -102,12 +110,12 @@ jobs:
       contents: write
     steps:
       - name: Download built APK artifact
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: SpecLab-v2.2.1-APK
 
       - name: Publish GitHub Release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           files: SpecLab-v2.2.1.apk
           generate_release_notes: true
