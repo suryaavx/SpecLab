@@ -79,7 +79,7 @@ jobs:
           ./scripts/build.sh
 
       - name: Upload APK artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: SpecLab-v2.2.1-APK
           path: SpecLab-v2.2.1.apk
