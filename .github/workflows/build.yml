@@ -99,7 +99,7 @@ jobs:
           name: SpecLab-v2.2.1-APK
 
       - name: Publish GitHub Release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           files: SpecLab-v2.2.1.apk
           generate_release_notes: true
