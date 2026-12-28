@@ -49,6 +49,14 @@ jobs:
           distribution: temurin
           java-version: '17'
 
+      - name: Set up Android SDK 34
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android platform 34 & build-tools 34.0.0
+        run: |
+          yes | sdkmanager --licenses > /dev/null || true
+          sdkmanager "platforms;android-34" "build-tools;34.0.0"
+
       - name: Install Kotlin 1.9.25 compiler
         run: |
           curl -fsSL https://github.com/JetBrains/kotlin/releases/download/v1.9.25/kotlin-compiler-1.9.25.zip -o /tmp/kotlinc.zip
@@ -68,7 +76,7 @@ jobs:
 
       - name: Build SpecLab APK
         env:
-          ANDROID_SDK_ROOT: ${{ env.ANDROID_HOME }}
+          ANDROID_SDK_ROOT: ${{ env.ANDROID_SDK_ROOT || env.ANDROID_HOME || '/usr/local/lib/android/sdk' }}
           KOTLIN_HOME: /tmp/kotlinc
           KEYSTORE_PASS: ${{ secrets.KEYSTORE_PASS }}
           KEY_PASS: ${{ secrets.KEY_PASS }}
